@@ -5,6 +5,7 @@ require("dotenv").config();
 
 const RPC_URL = process.env.BLOCKCHAIN_RPC_URL;
 const CONTRACT_ADDRESS = process.env.CONTRACT_ADDRESS;
+const PRIVATE_KEY = process.env.PRIVATE_KEY;
 
 const artifactPath = path.join(
   __dirname,
@@ -15,13 +16,18 @@ const artifact = JSON.parse(fs.readFileSync(artifactPath, "utf8"));
 
 const provider = new ethers.JsonRpcProvider(RPC_URL);
 
+// Account #0 signer
+const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
+
+// Contract connected to signer — can read AND write
 const contract = new ethers.Contract(
   CONTRACT_ADDRESS,
   artifact.abi,
-  provider
+  wallet
 );
 
 module.exports = {
   provider,
+  wallet,
   contract
 };

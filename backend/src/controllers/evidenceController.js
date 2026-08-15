@@ -1,0 +1,177 @@
+const pool = require("../db");
+const { contract } = require("../blockchain");
+
+// Create new evidence
+exports.createEvidence = async (req, res) => {
+  const {
+    evidence_id,
+    case_id,
+    file_name,
+    file_type,
+    file_size_bytes,
+    sha256_hash,
+    storage_path,
+    uploaded_by,
+    ai_result,
+    ai_confidence
+  } = req.body;
+
+  try {
+    // 1. Register evidence on blockchain
+    console.log(`Registering ${evidence_id} on blockchain...`);
+
+    const tx = await contract.registerEvidence(
+      evidence_id,
+      sha256_hash,
+      ai_result || "pending",
+      ai_confidence || 0
+    );
+
+    console.log("Blockchain transaction:", tx.hash);
+
+    // 2. Wait for blockchain confirmation
+    const receipt = await tx.wait();
+
+    console.log(
+      "Blockchain confirmed in block:",
+      receipt.blockNumber
+    );
+
+    // 3. Save evidence metadata in PostgreSQL
+    const result = await pool.query(
+      `INSERT INTO evidence (
+        evidence_id,
+        case_id,
+        file_name,
+        file_type,
+        file_size_bytes,
+        sha256_hash,
+        storage_path,
+        uploaded_by,
+        blockchain_tx_hash,
+        contract_address
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      RETURNING *`,
+      [
+        evidence_id,
+        case_id,
+        file_name,
+        file_type,
+        file_size_bytes,
+        sha256_hash,
+        storage_path,
+        uploaded_by,
+        tx.hash,
+        process.env.CONTRACT_ADDRESS
+      ]
+    );
+
+    // 4. Return combined result
+    res.status(201).json({
+      message: "Evidence registered successfully",
+      blockchain: {
+        transaction_hash: tx.hash,
+        block_number: receipt.blockNumber,
+        contract_address: process.env.CONTRACT_ADDRESS
+      },
+      database: result.rows[0]
+    });
+
+  } catch (err) {
+    console.error("Create evidence error:", err);
+
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
+
+// Get all evidence
+exports.getAllEvidence = async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT * FROM evidence ORDER BY uploaded_at DESC"
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Get evidence error:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Get evidence by ID
+exports.getEvidenceById = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(
+      "SELECT * FROM evidence WHERE evidence_id = $1",
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Evidence not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Get evidence error:", err);
+    res.status(500).json({ error: err.message });
+  }
+};
+// Verify evidence integrity against blockchain
+exports.verifyEvidence = async (req, res) => {
+  const { id } = req.params;
+  const { current_hash, accessed_by } = req.body;
+
+  try {
+    // 1. Check evidence exists in PostgreSQL
+    const dbResult = await pool.query(
+      "SELECT * FROM evidence WHERE evidence_id = $1",
+      [id]
+    );
+
+    if (dbResult.rows.length === 0) {
+      return res.status(404).json({
+        error: "Evidence not found in database"
+      });
+    }
+
+    const evidenceRecord = dbResult.rows[0];
+
+    // 2. Verify submitted hash against blockchain
+    const matches = await contract.verifyEvidence(
+      id,
+      current_hash
+    );
+
+    // 3. Record verification attempt
+    await pool.query(
+      `INSERT INTO access_logs
+       (evidence_id, accessed_by, action, ip_address)
+       VALUES ($1, $2, $3, $4)`,
+      [id, accessed_by || null, "verify", req.ip]
+    );
+
+    // 4. Return verification result
+    res.json({
+      evidence_id: id,
+      stored_hash: evidenceRecord.sha256_hash,
+      submitted_hash: current_hash,
+      integrity_verified: matches,
+      status: matches
+        ? "Evidence authentic - hash matches blockchain record"
+        : "WARNING: Evidence may be tampered - hash mismatch detected",
+      ai_result: evidenceRecord.ai_result || null
+    });
+
+  } catch (err) {
+    console.error("Verify evidence error:", err);
+
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
