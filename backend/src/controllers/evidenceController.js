@@ -1,5 +1,119 @@
 const pool = require("../db");
 const { contract } = require("../blockchain");
+const path = require("path");
+const calculateSHA256 = require("../utils/hashFile");
+
+// Upload real evidence file
+exports.uploadEvidence = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        error: "No evidence file uploaded"
+      });
+    }
+
+    const {
+      evidence_id,
+      case_id,
+      uploaded_by,
+      ai_result,
+      ai_confidence
+    } = req.body;
+
+    if (!evidence_id || !case_id || !uploaded_by) {
+      return res.status(400).json({
+        error: "evidence_id, case_id and uploaded_by are required"
+      });
+    }
+
+    // 1. Calculate SHA-256 from the actual uploaded file
+    console.log("Calculating SHA-256...");
+
+    const sha256_hash = await calculateSHA256(req.file.path);
+
+    console.log("SHA-256:", sha256_hash);
+
+    // 2. Register the REAL file hash on blockchain
+    console.log(`Registering ${evidence_id} on blockchain...`);
+
+    const tx = await contract.registerEvidence(
+      evidence_id,
+      sha256_hash,
+      ai_result || "pending",
+      Number(ai_confidence) || 0
+    );
+
+    console.log("Blockchain transaction:", tx.hash);
+
+    const receipt = await tx.wait();
+
+    console.log(
+      "Blockchain confirmed in block:",
+      receipt.blockNumber
+    );
+
+    // 3. Save metadata in PostgreSQL
+    const result = await pool.query(
+      `INSERT INTO evidence (
+        evidence_id,
+        case_id,
+        file_name,
+        file_type,
+        file_size_bytes,
+        sha256_hash,
+        storage_path,
+        uploaded_by,
+        blockchain_tx_hash,
+        contract_address
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      RETURNING *`,
+      [
+        evidence_id,
+        case_id,
+        req.file.originalname,
+        req.file.mimetype,
+        req.file.size,
+        sha256_hash,
+        path.relative(process.cwd(), req.file.path),
+        uploaded_by,
+        tx.hash,
+        process.env.CONTRACT_ADDRESS
+      ]
+    );
+
+    // 4. Return complete result
+    res.status(201).json({
+      message: "Evidence file uploaded and registered successfully",
+
+      file: {
+        original_name: req.file.originalname,
+        stored_name: req.file.filename,
+        size_bytes: req.file.size,
+        mime_type: req.file.mimetype
+      },
+
+      integrity: {
+        sha256_hash
+      },
+
+      blockchain: {
+        transaction_hash: tx.hash,
+        block_number: receipt.blockNumber,
+        contract_address: process.env.CONTRACT_ADDRESS
+      },
+
+      database: result.rows[0]
+    });
+
+  } catch (err) {
+    console.error("Upload evidence error:", err);
+
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
 
 // Create new evidence
 exports.createEvidence = async (req, res) => {
