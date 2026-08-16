@@ -1,5 +1,6 @@
 const pool = require("../db");
-const { contract } = require("../blockchain");
+const { provider, contract } = require("../blockchain");
+const { ethers } = require("ethers");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -36,6 +37,12 @@ exports.getInvestigationReport = async (req, res) => {
     }
 
     const evidence = evidenceResult.rows[0];
+// Connect to the blockchain contract that originally registered this evidence
+const evidenceContract = new ethers.Contract(
+  evidence.contract_address,
+  contract.interface,
+  provider
+);
        // 1B. Calculate hash of the actual physical evidence file
 const filePath = path.join(
   __dirname,
@@ -85,84 +92,96 @@ const filePath = path.join(
     const custodyHistory = custodyResult.rows;
 
     // 3. Verify evidence hash against blockchain
-    const blockchainEvidence =
-      await contract.getEvidence(evidence_id);
+    const blockchainCode =
+      await provider.getCode(evidence.contract_address);
 
-    const blockchainHash =
-      blockchainEvidence.sha256Hash;
+    const blockchainAvailable =
+      blockchainCode !== "0x";
 
-    const evidenceHashMatches =
-      evidence.sha256_hash === blockchainHash;
+    let blockchainHash = null;
+    let evidenceHashMatches = null;
 
     // 4. Verify custody history against blockchain
-    const blockchainCustodyCount =
-      await contract.getCustodyEventCount(evidence_id);
-
-    const blockchainEventCount =
-      Number(blockchainCustodyCount);
-
+    let blockchainEventCount = 0;
     const custodyVerification = [];
+    let custodyVerified = false;
 
-    for (let i = 0; i < custodyHistory.length; i++) {
-      const dbEvent = custodyHistory[i];
+    if (blockchainAvailable) {
+      const blockchainEvidence =
+        await evidenceContract.getEvidence(evidence_id);
 
-      const blockchainEvent =
-        await contract.getCustodyEvent(
-          evidence_id,
-          i
+      blockchainHash =
+        blockchainEvidence.sha256Hash;
+
+      evidenceHashMatches =
+        evidence.sha256_hash === blockchainHash;
+
+      const blockchainCustodyCount =
+        await evidenceContract.getCustodyEventCount(
+          evidence_id
         );
 
-      // Recreate the hash used when custody event
-      // was registered on the blockchain
-      const eventData = [
-        evidence_id,
-        dbEvent.action,
-        dbEvent.performed_by,
-        dbEvent.transferred_to || "",
-        dbEvent.notes || ""
-      ].join("|");
+      blockchainEventCount =
+        Number(blockchainCustodyCount);
 
-      const calculatedHash =
-        crypto
-          .createHash("sha256")
-          .update(eventData)
-          .digest("hex");
+      for (let i = 0; i < custodyHistory.length; i++) {
+        const dbEvent = custodyHistory[i];
 
-      const blockchainEventHash =
-        blockchainEvent.eventHash
-          .replace(/^0x/, "")
-          .toLowerCase();
+        const blockchainEvent =
+          await evidenceContract.getCustodyEvent(
+            evidence_id,
+            i
+          );
 
-      const hashMatches =
-        calculatedHash.toLowerCase() ===
-        blockchainEventHash;
+        const eventData = [
+          evidence_id,
+          dbEvent.action,
+          dbEvent.performed_by,
+          dbEvent.transferred_to || "",
+          dbEvent.notes || ""
+        ].join("|");
 
-      const actionMatches =
-        dbEvent.action ===
-        blockchainEvent.action;
+        const calculatedHash =
+          crypto
+            .createHash("sha256")
+            .update(eventData)
+            .digest("hex");
 
-      custodyVerification.push({
-        custody_id: dbEvent.custody_id,
-        action: dbEvent.action,
-        blockchain_action:
-          blockchainEvent.action,
-        hash_database: calculatedHash,
-        hash_blockchain:
-          blockchainEventHash,
-        hash_matches: hashMatches,
-        action_matches: actionMatches,
-        verified:
-          hashMatches && actionMatches
-      });
+        const blockchainEventHash =
+          blockchainEvent.eventHash
+            .replace(/^0x/, "")
+            .toLowerCase();
+
+        const hashMatches =
+          calculatedHash.toLowerCase() ===
+          blockchainEventHash;
+
+        const actionMatches =
+          dbEvent.action ===
+          blockchainEvent.action;
+
+        custodyVerification.push({
+          custody_id: dbEvent.custody_id,
+          action: dbEvent.action,
+          blockchain_action:
+            blockchainEvent.action,
+          hash_database: calculatedHash,
+          hash_blockchain:
+            blockchainEventHash,
+          hash_matches: hashMatches,
+          action_matches: actionMatches,
+          verified:
+            hashMatches && actionMatches
+        });
+      }
+
+      custodyVerified =
+        custodyHistory.length ===
+          blockchainEventCount &&
+        custodyVerification.every(
+          event => event.verified
+        );
     }
-
-    const custodyVerified =
-      custodyHistory.length ===
-        blockchainEventCount &&
-      custodyVerification.every(
-        event => event.verified
-      );
-
     // 5. Get audit/access history
     const accessResult = await pool.query(
       `SELECT
@@ -196,9 +215,10 @@ const filePath = path.join(
 
     // 7. Overall integrity
 const overallIntegrity =
-  evidenceHashMatches &&
-  fileHashMatchesDatabase &&
-  custodyVerified;
+  blockchainAvailable &&
+  evidenceHashMatches === true &&
+  fileHashMatchesDatabase === true &&
+  custodyVerified === true;
     // 8. Return complete investigation report
     res.json({
       report: {

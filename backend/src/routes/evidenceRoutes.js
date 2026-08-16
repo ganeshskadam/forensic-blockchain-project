@@ -1,10 +1,20 @@
 const express = require("express");
 const router = express.Router();
 
-const evidenceController = require("../controllers/evidenceController");
-const { verifyToken } = require("../middleware/authMiddleware");
-const { requireRole } = require("../middleware/roleMiddleware");
-const upload = require("../middleware/uploadMiddleware");
+const evidenceController =
+  require("../controllers/evidenceController");
+
+const { verifyToken } =
+  require("../middleware/authMiddleware");
+
+const { requireRole } =
+  require("../middleware/roleMiddleware");
+
+const { requireCaseAccess } =
+  require("../middleware/caseAccessMiddleware");
+
+const upload =
+  require("../middleware/uploadMiddleware");
 
 // Upload evidence - investigator or admin
 router.post(
@@ -20,6 +30,7 @@ router.post(
   "/",
   verifyToken,
   requireRole("investigator", "admin"),
+  requireCaseAccess,
   evidenceController.createEvidence
 );
 
@@ -36,6 +47,7 @@ router.get(
   "/:id",
   verifyToken,
   requireRole("investigator", "admin"),
+  requireCaseAccess,
   evidenceController.getEvidenceById
 );
 
@@ -44,6 +56,7 @@ router.post(
   "/:id/verify",
   verifyToken,
   requireRole("investigator", "admin"),
+  requireCaseAccess,
   evidenceController.verifyEvidence
 );
 

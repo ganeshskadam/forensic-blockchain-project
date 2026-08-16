@@ -12,8 +12,9 @@ exports.requireCaseAccess = async (req, res, next) => {
     // 1. URL parameter
     // 2. Request body
     // 3. Evidence record
-    let caseId = req.params.case_id || req.body.case_id;
-
+let caseId =
+  req.params.case_id ||
+  (req.body && req.body.case_id);
     // Evidence routes use /:id, so resolve case_id from evidence
     if (!caseId && req.params.id) {
       const evidenceResult = await pool.query(
