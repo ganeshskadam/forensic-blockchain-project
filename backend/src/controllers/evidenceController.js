@@ -235,13 +235,12 @@ exports.getEvidenceById = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
-// Verify evidence integrity against blockchain
+// Verify evidence integrity against the actual stored file
 exports.verifyEvidence = async (req, res) => {
   const { id } = req.params;
-  const { current_hash, accessed_by } = req.body;
 
   try {
-    // 1. Check evidence exists in PostgreSQL
+    // 1. Get evidence metadata from PostgreSQL
     const dbResult = await pool.query(
       "SELECT * FROM evidence WHERE evidence_id = $1",
       [id]
@@ -255,25 +254,43 @@ exports.verifyEvidence = async (req, res) => {
 
     const evidenceRecord = dbResult.rows[0];
 
-    // 2. Verify submitted hash against blockchain
+    // 2. Get the actual stored evidence file
+    const filePath = path.resolve(
+      process.cwd(),
+      evidenceRecord.storage_path
+    );
+
+    // 3. Calculate SHA-256 from the actual file
+    console.log(`Calculating SHA-256 for ${id}...`);
+
+    const current_hash = await calculateSHA256(filePath);
+
+    console.log("Current file hash:", current_hash);
+
+    // 4. Compare actual file hash against blockchain
     const matches = await contract.verifyEvidence(
       id,
       current_hash
     );
 
-    // 3. Record verification attempt
+    // 5. Record verification attempt
     await pool.query(
       `INSERT INTO access_logs
        (evidence_id, accessed_by, action, ip_address)
        VALUES ($1, $2, $3, $4)`,
-      [id, accessed_by || null, "verify", req.ip]
+      [
+        id,
+        req.user ? req.user.user_id : null,
+        "verify",
+        req.ip
+      ]
     );
 
-    // 4. Return verification result
+    // 6. Return verification result
     res.json({
       evidence_id: id,
       stored_hash: evidenceRecord.sha256_hash,
-      submitted_hash: current_hash,
+      current_file_hash: current_hash,
       integrity_verified: matches,
       status: matches
         ? "Evidence authentic - hash matches blockchain record"
