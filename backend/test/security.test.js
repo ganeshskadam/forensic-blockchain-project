@@ -589,3 +589,134 @@ test("Transferred custody action requires recipient", async () => {
     "transferred_to is required for transferred action"
   );
 });
+test("Invalid JWT token is rejected", async () => {
+  const result = await request("/api/cases", {
+    headers: {
+      Authorization: "Bearer invalid-token"
+    }
+  });
+
+  assert.strictEqual(result.status, 403);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid or expired token"
+  );
+});
+
+
+test("Login rejects incorrect password", async () => {
+  const result = await login(
+    "investigator@test.com",
+    "wrong-password"
+  );
+
+  assert.strictEqual(result.status, 401);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid email or password"
+  );
+});
+
+
+test("Login rejects unknown email", async () => {
+  const result = await login(
+    "does-not-exist@test.com",
+    "test1234"
+  );
+
+  assert.strictEqual(result.status, 401);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid email or password"
+  );
+});
+
+
+test("Login does not reveal whether email exists", async () => {
+  const wrongPassword = await login(
+    "investigator@test.com",
+    "wrong-password"
+  );
+
+  const unknownEmail = await login(
+    "does-not-exist@test.com",
+    "test1234"
+  );
+
+  assert.strictEqual(
+    wrongPassword.status,
+    unknownEmail.status
+  );
+
+  assert.strictEqual(
+    wrongPassword.data.error,
+    unknownEmail.data.error
+  );
+});
+test("Investigator cannot create a case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/cases", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      case_number: `SEC-TEST-${Date.now()}`,
+      title: "Unauthorized Security Test Case",
+      description: "This case should not be created by an investigator."
+    })
+  });
+
+  assert.strictEqual(result.status, 403);
+});
+
+test("Investigator cannot assign a case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/case-assignments/2", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      user_id: 2
+    })
+  });
+
+  assert.strictEqual(result.status, 403);
+});
+
+test("Investigator cannot view case assignments", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/case-assignments/2",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});
+
+
