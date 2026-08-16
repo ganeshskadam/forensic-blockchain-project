@@ -363,3 +363,104 @@ test("Unauthorized upload does not remain on disk", async () => {
 
   assert.strictEqual(result.status, 403);
 });
+test("Investigator can verify custody for assigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV007/verify",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(
+    result.data.custody_verified,
+    true
+  );
+
+  assert.strictEqual(
+    result.data.database_event_count,
+    result.data.blockchain_event_count
+  );
+});
+
+test("Investigator cannot verify custody for unassigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV001/verify",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});
+test("Investigator can access custody history for assigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV007",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(
+    result.data.evidence_id,
+    "EV007"
+  );
+
+  assert.ok(
+    Array.isArray(result.data.custody_history)
+  );
+
+  assert.ok(
+    result.data.custody_history.length >= 1
+  );
+});
+
+test("Investigator cannot access custody history for unassigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV001",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});
