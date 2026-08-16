@@ -3,20 +3,32 @@ const pool = require("../db");
 // Assign a case to an investigator
 exports.assignCase = async (req, res) => {
   const { case_id } = req.params;
+  const caseIdNumber = Number(case_id);
+
+  // Validate case ID
+  if (!Number.isInteger(caseIdNumber) || caseIdNumber <= 0) {
+    return res.status(400).json({
+      error: "Invalid case_id"
+    });
+  }
+
   const { user_id } = req.body;
   const assigned_by = req.user.user_id;
-// Validate required fields
-if (!user_id) {
-  return res.status(400).json({
-    error: "user_id is required"
-  });
-}
+
+  // Validate required fields
+  if (!user_id) {
+    return res.status(400).json({
+      error: "user_id is required"
+    });
+  }
 
   try {
     // 1. Check that the case exists
     const caseResult = await pool.query(
-      "SELECT case_id, case_number, title FROM cases WHERE case_id = $1",
-      [case_id]
+      `SELECT case_id, case_number, title
+       FROM cases
+       WHERE case_id = $1`,
+      [caseIdNumber]
     );
 
     if (caseResult.rows.length === 0) {
@@ -25,7 +37,8 @@ if (!user_id) {
       });
     }
 
-    // 2. Check that the target user exists and is an investigator
+    // 2. Check that the target user exists
+    // and is an investigator
     const userResult = await pool.query(
       `SELECT user_id, full_name, email, role
        FROM users
@@ -51,8 +64,9 @@ if (!user_id) {
     const existing = await pool.query(
       `SELECT assignment_id
        FROM case_assignments
-       WHERE case_id = $1 AND user_id = $2`,
-      [case_id, user_id]
+       WHERE case_id = $1
+         AND user_id = $2`,
+      [caseIdNumber, user_id]
     );
 
     if (existing.rows.length > 0) {
@@ -67,9 +81,10 @@ if (!user_id) {
        (case_id, user_id, assigned_by)
        VALUES ($1, $2, $3)
        RETURNING *`,
-      [case_id, user_id, assigned_by]
+      [caseIdNumber, user_id, assigned_by]
     );
 
+    // 5. Return assignment information
     res.status(201).json({
       message: "Case assigned successfully",
       assignment: result.rows[0],
@@ -94,6 +109,14 @@ if (!user_id) {
 // Get investigators assigned to a case
 exports.getCaseAssignments = async (req, res) => {
   const { case_id } = req.params;
+  const caseIdNumber = Number(case_id);
+
+  // Validate case ID
+  if (!Number.isInteger(caseIdNumber) || caseIdNumber <= 0) {
+    return res.status(400).json({
+      error: "Invalid case_id"
+    });
+  }
 
   try {
     const result = await pool.query(
@@ -110,11 +133,11 @@ exports.getCaseAssignments = async (req, res) => {
          ON ca.user_id = u.user_id
        WHERE ca.case_id = $1
        ORDER BY ca.assigned_at ASC`,
-      [case_id]
+      [caseIdNumber]
     );
 
     res.json({
-      case_id: Number(case_id),
+      case_id: caseIdNumber,
       total_assignments: result.rows.length,
       assignments: result.rows
     });

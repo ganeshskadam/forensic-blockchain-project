@@ -32,6 +32,7 @@ exports.createCase = async (req, res) => {
       });
     }
 
+    // Create case
     const result = await pool.query(
       `INSERT INTO cases
        (case_number, title, description, created_by)
@@ -100,16 +101,28 @@ exports.getAllCases = async (req, res) => {
 exports.getCaseById = async (req, res) => {
   const { id } = req.params;
 
+  // Convert and validate case ID
+  const caseIdNumber = Number(id);
+
+  if (!Number.isInteger(caseIdNumber) || caseIdNumber <= 0) {
+    return res.status(400).json({
+      error: "Invalid case_id"
+    });
+  }
+
   try {
     let result;
 
+    // Admin can view any case
     if (req.user.role === "admin") {
       result = await pool.query(
         `SELECT *
          FROM cases
          WHERE case_id = $1`,
-        [id]
+        [caseIdNumber]
       );
+
+    // Investigator can view only assigned cases
     } else {
       result = await pool.query(
         `SELECT c.*
@@ -119,7 +132,7 @@ exports.getCaseById = async (req, res) => {
          WHERE c.case_id = $1
            AND ca.user_id = $2`,
         [
-          id,
+          caseIdNumber,
           req.user.user_id
         ]
       );

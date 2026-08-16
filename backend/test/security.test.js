@@ -1026,3 +1026,79 @@ test("Admin can view case assignments", async () => {
     2
   );
 });
+test("Admin cannot assign case with invalid case_id", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/case-assignments/abc",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        user_id: 2
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid case_id"
+  );
+});
+
+
+test("Admin cannot view assignments with invalid case_id", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/case-assignments/abc",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid case_id"
+  );
+});
+test("Admin cannot access case with invalid case_id", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/cases/abc",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid case_id"
+  );
+});
