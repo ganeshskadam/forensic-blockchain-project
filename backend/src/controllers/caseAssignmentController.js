@@ -5,6 +5,12 @@ exports.assignCase = async (req, res) => {
   const { case_id } = req.params;
   const { user_id } = req.body;
   const assigned_by = req.user.user_id;
+// Validate required fields
+if (!user_id) {
+  return res.status(400).json({
+    error: "user_id is required"
+  });
+}
 
   try {
     // 1. Check that the case exists

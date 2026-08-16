@@ -798,3 +798,119 @@ test("Admin cannot create case without required fields", async () => {
     "case_number and title are required"
   );
 });
+test("Admin cannot assign case to nonexistent user", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/case-assignments/2",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        user_id: 9999
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 404);
+  assert.strictEqual(
+    result.data.error,
+    "User not found"
+  );
+});
+
+
+test("Admin cannot assign case to another admin", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/case-assignments/2",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        user_id: 3
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "Cases can only be assigned to investigators"
+  );
+});
+
+
+test("Admin cannot create duplicate case assignment", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/case-assignments/2",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        user_id: 2
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 409);
+  assert.strictEqual(
+    result.data.error,
+    "Case is already assigned to this investigator"
+  );
+});
+
+
+test("Admin cannot assign case without user_id", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/case-assignments/2",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({})
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "user_id is required"
+  );
+});
