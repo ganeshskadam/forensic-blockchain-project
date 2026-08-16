@@ -1,5 +1,5 @@
 const pool = require("../db");
-const { contract } = require("../blockchain");
+const { provider, contract } = require("../blockchain");
 const crypto = require("crypto");
 
 // Add a chain-of-custody event
@@ -273,75 +273,232 @@ exports.verifyCustodyHistory = async (req, res) => {
     // 5. Compare every custody event
     const verificationResults = [];
 
-    for (let i = 0; i < dbEvents.length; i++) {
-      const dbEvent = dbEvents[i];
+for (let i = 0; i < dbEvents.length; i++) {
+  const dbEvent = dbEvents[i];
 
-      const blockchainEvent =
-        await contract.getCustodyEvent(
-          evidence_id,
-          i
+  // ========================================================
+  // A. Get custody event from blockchain
+  // ========================================================
+
+  const blockchainEvent =
+    await contract.getCustodyEvent(
+      evidence_id,
+      i
+    );
+
+  // ========================================================
+  // B. Recreate the deterministic custody event hash
+  // ========================================================
+
+  const eventData = [
+    evidence_id,
+    dbEvent.action,
+    dbEvent.performed_by,
+    dbEvent.transferred_to || "",
+    dbEvent.notes || ""
+  ].join("|");
+
+  const calculatedHash = crypto
+    .createHash("sha256")
+    .update(eventData)
+    .digest("hex");
+
+  const blockchainHash =
+    blockchainEvent.eventHash
+      .replace(/^0x/, "")
+      .toLowerCase();
+
+  const hashMatches =
+    calculatedHash.toLowerCase() ===
+    blockchainHash;
+
+  const actionMatches =
+    dbEvent.action ===
+    blockchainEvent.action;
+
+  // ========================================================
+  // C. Verify PostgreSQL transaction hash
+  //    against the actual blockchain transaction
+  // ========================================================
+
+  let transactionExists = false;
+  let transactionSuccessful = false;
+  let transactionContractMatches = false;
+  let transactionFunctionMatches = false;
+  let transactionEvidenceMatches = false;
+  let transactionActionMatches = false;
+  let transactionEventHashMatches = false;
+
+  if (dbEvent.blockchain_tx_hash) {
+    const tx = await provider.getTransaction(
+      dbEvent.blockchain_tx_hash
+    );
+
+    const receipt =
+      await provider.getTransactionReceipt(
+        dbEvent.blockchain_tx_hash
+      );
+
+    transactionExists = !!tx;
+
+    transactionSuccessful =
+      !!receipt &&
+      receipt.status === 1;
+
+    transactionContractMatches =
+      !!tx &&
+      !!tx.to &&
+      tx.to.toLowerCase() ===
+        contract.target.toLowerCase();
+
+    if (tx && tx.data) {
+      try {
+        const parsed =
+          contract.interface.parseTransaction({
+            data: tx.data,
+            value: tx.value
+          });
+
+        if (parsed) {
+          transactionFunctionMatches =
+            parsed.name ===
+            "registerCustodyEvent";
+
+          if (
+            transactionFunctionMatches &&
+            parsed.args
+          ) {
+            const txEvidenceId =
+              parsed.args[0].toString();
+
+            const txAction =
+              parsed.args[1].toString();
+
+            const txEventHash =
+              parsed.args[2]
+                .toString()
+                .replace(/^0x/, "")
+                .toLowerCase();
+
+            transactionEvidenceMatches =
+              txEvidenceId === evidence_id;
+
+            transactionActionMatches =
+              txAction === dbEvent.action;
+
+            transactionEventHashMatches =
+              txEventHash === blockchainHash;
+          }
+        }
+      } catch (decodeError) {
+        console.error(
+          "Failed to decode custody transaction:",
+          decodeError
         );
-
-      // Recreate the exact event data
-      const eventData = [
-        evidence_id,
-        dbEvent.action,
-        dbEvent.performed_by,
-        dbEvent.transferred_to || "",
-        dbEvent.notes || ""
-      ].join("|");
-
-      const calculatedHash = crypto
-        .createHash("sha256")
-        .update(eventData)
-        .digest("hex");
-
-      const blockchainHash =
-        blockchainEvent.eventHash
-          .replace(/^0x/, "")
-          .toLowerCase();
-
-      const hashMatches =
-        calculatedHash.toLowerCase() === blockchainHash;
-
-      const actionMatches =
-        dbEvent.action === blockchainEvent.action;
-
-      const eventVerified =
-        hashMatches && actionMatches;
-
-      verificationResults.push({
-        custody_id: dbEvent.custody_id,
-        index: i,
-        action_database: dbEvent.action,
-        action_blockchain: blockchainEvent.action,
-        hash_database: calculatedHash,
-        hash_blockchain: blockchainHash,
-        verified: eventVerified
-      });
-
-      if (!eventVerified) {
-        await pool.query(
-          `INSERT INTO access_logs
-           (evidence_id, accessed_by, action, ip_address)
-           VALUES ($1, $2, $3, $4)`,
-          [
-            evidence_id,
-            accessed_by,
-            "custody_verify_failed",
-            req.ip
-          ]
-        );
-
-        return res.json({
-          evidence_id,
-          custody_verified: false,
-          reason: "Custody event integrity mismatch",
-          verification_results: verificationResults
-        });
       }
     }
+  }
 
+  // ========================================================
+  // D. Final verification result
+  // ========================================================
+
+  const transactionVerified =
+    transactionExists &&
+    transactionSuccessful &&
+    transactionContractMatches &&
+    transactionFunctionMatches &&
+    transactionEvidenceMatches &&
+    transactionActionMatches &&
+    transactionEventHashMatches;
+
+  const eventVerified =
+    hashMatches &&
+    actionMatches &&
+    transactionVerified;
+
+  verificationResults.push({
+    custody_id:
+      dbEvent.custody_id,
+
+    index: i,
+
+    action_database:
+      dbEvent.action,
+
+    action_blockchain:
+      blockchainEvent.action,
+
+    hash_database:
+      calculatedHash,
+
+    hash_blockchain:
+      blockchainHash,
+
+    transaction_hash:
+      dbEvent.blockchain_tx_hash,
+
+    transaction_exists:
+      transactionExists,
+
+    transaction_successful:
+      transactionSuccessful,
+
+    transaction_contract_matches:
+      transactionContractMatches,
+
+    transaction_function_matches:
+      transactionFunctionMatches,
+
+    transaction_evidence_matches:
+      transactionEvidenceMatches,
+
+    transaction_action_matches:
+      transactionActionMatches,
+
+    transaction_event_hash_matches:
+      transactionEventHashMatches,
+
+    transaction_verified:
+      transactionVerified,
+
+    hash_matches:
+      hashMatches,
+
+    action_matches:
+      actionMatches,
+
+    verified:
+      eventVerified
+  });
+
+  // ========================================================
+  // E. Stop immediately when integrity fails
+  // ========================================================
+
+  if (!eventVerified) {
+    await pool.query(
+      `INSERT INTO access_logs
+       (evidence_id, accessed_by, action, ip_address)
+       VALUES ($1, $2, $3, $4)`,
+      [
+        evidence_id,
+        accessed_by,
+        "custody_verify_failed",
+        req.ip
+      ]
+    );
+
+    return res.json({
+      evidence_id,
+      custody_verified: false,
+      reason:
+        "Custody event or transaction integrity mismatch",
+      verification_results:
+        verificationResults
+    });
+  }
+}
     // 6. Record successful verification
     await pool.query(
       `INSERT INTO access_logs

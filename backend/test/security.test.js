@@ -56,7 +56,9 @@ test("Investigator login succeeds", async () => {
   );
 
   assert.strictEqual(result.status, 200);
-  assert.ok(result.data.token);
+  assert.ok(
+    result.data.token
+  );
   assert.strictEqual(
     result.data.user.role,
     "investigator"
@@ -454,13 +456,14 @@ test("Custody verification detects database tampering", async () => {
       false
     );
 
-    assert.ok(
-      result.data.reason ===
-        "Custody event integrity mismatch" ||
-      result.data.reason ===
-        "Custody event count mismatch"
-    );
-
+assert.ok(
+  result.data.reason ===
+    "Custody event integrity mismatch" ||
+  result.data.reason ===
+    "Custody event count mismatch" ||
+  result.data.reason ===
+    "Custody event or transaction integrity mismatch"
+);
   } finally {
     // Always restore the original database value.
     await pool.query(
