@@ -1102,3 +1102,155 @@ test("Admin cannot access case with invalid case_id", async () => {
     "Invalid case_id"
   );
 });
+test("Investigator cannot create evidence without required fields", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/evidence",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        case_id: 2
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "evidence_id, case_id, file_name and sha256_hash are required"
+  );
+});
+
+
+test("Investigator cannot create evidence with invalid case_id", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/evidence",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        evidence_id: `TEST-INVALID-CASE-${Date.now()}`,
+        case_id: "abc",
+        file_name: "test.txt",
+        file_type: "text/plain",
+        file_size_bytes: 10,
+        sha256_hash:
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        storage_path: "uploads/test.txt"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid case_id"
+  );
+});
+
+
+test("Investigator cannot create evidence for unassigned case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/evidence",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        evidence_id: `TEST-UNASSIGNED-${Date.now()}`,
+        case_id: 1,
+        file_name: "test.txt",
+        file_type: "text/plain",
+        file_size_bytes: 10,
+        sha256_hash:
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        storage_path: "uploads/test.txt"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});
+
+
+test("Investigator cannot spoof uploaded_by when creating evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const fakeUserId = 3;
+
+  const result = await request(
+    "/api/evidence",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        evidence_id: `TEST-SPOOF-${Date.now()}`,
+        case_id: 2,
+        file_name: "test.txt",
+        file_type: "text/plain",
+        file_size_bytes: 10,
+        sha256_hash:
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        storage_path: "uploads/test.txt",
+        uploaded_by: fakeUserId
+      })
+    }
+  );
+
+  /*
+   * Case 2 is assigned to the investigator, so the request
+   * reaches createEvidence. The controller must use req.user.user_id
+   * instead of the uploaded_by value supplied by the client.
+   *
+   * Blockchain/database creation may succeed, so verify the
+   * resulting database record if the API returns 201.
+   */
+  if (result.status === 201) {
+    assert.strictEqual(
+      result.data.database.uploaded_by,
+      2
+    );
+  } else {
+    assert.notStrictEqual(
+      result.status,
+      403
+    );
+  }
+});

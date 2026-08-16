@@ -6,6 +6,7 @@ function cleanupUploadedFile(req) {
     try {
       if (fs.existsSync(req.file.path)) {
         fs.unlinkSync(req.file.path);
+
         console.log(
           "Cleaned up unauthorized upload:",
           req.file.path
@@ -77,11 +78,26 @@ exports.requireCaseAccess = async (req, res, next) => {
       caseId = evidenceResult.rows[0].case_id;
     }
 
+    // Case ID could not be determined
     if (!caseId) {
       cleanupUploadedFile(req);
 
       return res.status(400).json({
         error: "Case ID could not be determined"
+      });
+    }
+
+    // Validate case ID before sending it to PostgreSQL
+    const caseIdNumber = Number(caseId);
+
+    if (
+      !Number.isInteger(caseIdNumber) ||
+      caseIdNumber <= 0
+    ) {
+      cleanupUploadedFile(req);
+
+      return res.status(400).json({
+        error: "Invalid case_id"
       });
     }
 
@@ -91,7 +107,10 @@ exports.requireCaseAccess = async (req, res, next) => {
        FROM case_assignments
        WHERE case_id = $1
          AND user_id = $2`,
-      [caseId, req.user.user_id]
+      [
+        caseIdNumber,
+        req.user.user_id
+      ]
     );
 
     if (assignment.rows.length === 0) {
@@ -103,8 +122,8 @@ exports.requireCaseAccess = async (req, res, next) => {
       });
     }
 
-    // Store case ID for controllers that may need it
-    req.case_id = Number(caseId);
+    // Store normalized case ID for controllers
+    req.case_id = caseIdNumber;
 
     next();
 
