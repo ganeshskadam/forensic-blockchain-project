@@ -1254,3 +1254,77 @@ test("Investigator cannot spoof uploaded_by when creating evidence", async () =>
     );
   }
 });
+test("Investigator cannot create evidence with invalid SHA-256 hash", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/evidence",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        evidence_id: `TEST-INVALID-HASH-${Date.now()}`,
+        case_id: 2,
+        file_name: "test.txt",
+        file_type: "text/plain",
+        file_size_bytes: 10,
+        sha256_hash: "invalid-hash",
+        storage_path: "uploads/test.txt"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "sha256_hash must be a valid 64-character hexadecimal SHA-256 hash"
+  );
+});
+
+
+test("Investigator cannot create duplicate evidence ID", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  // Use an evidence ID that already exists in the database.
+  const existingEvidenceId = "EV007";
+
+  const result = await request(
+    "/api/evidence",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        evidence_id: existingEvidenceId,
+        case_id: 2,
+        file_name: "duplicate-test.txt",
+        file_type: "text/plain",
+        file_size_bytes: 10,
+        sha256_hash:
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        storage_path: "uploads/duplicate-test.txt"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 409);
+  assert.strictEqual(
+    result.data.error,
+    "Evidence ID already exists"
+  );
+});
