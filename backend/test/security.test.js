@@ -1,0 +1,232 @@
+const test = require("node:test");
+const assert = require("node:assert");
+
+const BASE_URL = "http://localhost:5000";
+
+async function login(email, password) {
+  const response = await fetch(`${BASE_URL}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ email, password })
+  });
+
+  const data = await response.json();
+
+  return {
+    status: response.status,
+    data
+  };
+}
+
+async function request(path, options = {}) {
+  const response = await fetch(`${BASE_URL}${path}`, options);
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+
+  return {
+    status: response.status,
+    data
+  };
+}
+
+test("Health check - API is running", async () => {
+  const result = await request("/");
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(
+    result.data.message,
+    "Forensic Evidence Management API running"
+  );
+});
+
+test("Investigator login succeeds", async () => {
+  const result = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  assert.strictEqual(result.status, 200);
+  assert.ok(result.data.token);
+  assert.strictEqual(
+    result.data.user.role,
+    "investigator"
+  );
+});
+
+test("Admin login succeeds", async () => {
+  const result = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  assert.strictEqual(result.status, 200);
+  assert.ok(result.data.token);
+  assert.strictEqual(
+    result.data.user.role,
+    "admin"
+  );
+});
+
+test("Protected endpoint rejects request without token", async () => {
+  const result = await request("/api/cases");
+
+  assert.strictEqual(result.status, 401);
+});
+
+test("Investigator can access assigned case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/cases/2", {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(result.data.case_id, 2);
+});
+
+test("Investigator cannot access unassigned case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/cases/1", {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  assert.strictEqual(result.status, 404);
+});
+
+test("Investigator cannot access evidence from unassigned case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/evidence/EV001", {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  assert.strictEqual(result.status, 403);
+});
+
+test("Investigator can access assigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/evidence/EV007", {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(result.data.evidence_id, "EV007");
+});
+
+test("Admin can access any case", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/cases/1", {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(result.data.case_id, 1);
+});
+
+test("Admin can access any evidence", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/evidence/EV001", {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(result.data.evidence_id, "EV001");
+});
+
+test("Investigator can generate report for assigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/investigation/EV007",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(
+    result.data.integrity.overall_integrity,
+    true
+  );
+});
+
+test("Investigator cannot generate report for unassigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/investigation/EV001",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});
