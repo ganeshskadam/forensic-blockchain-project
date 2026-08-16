@@ -6,6 +6,8 @@ const authRoutes = require("./routes/authRoutes");
 const casesRoutes = require("./routes/casesRoutes");
 const evidenceRoutes = require("./routes/evidenceRoutes");
 const custodyRoutes = require("./routes/custodyRoutes");
+const investigationRoutes =
+  require("./routes/investigationRoutes");
 
 const app = express();
 
@@ -16,6 +18,10 @@ app.use("/api/auth", authRoutes);
 app.use("/api/cases", casesRoutes);
 app.use("/api/evidence", evidenceRoutes);
 app.use("/api/custody", custodyRoutes);
+app.use(
+  "/api/investigation",
+  investigationRoutes
+);
 
 app.get("/", (req, res) => {
   res.json({
