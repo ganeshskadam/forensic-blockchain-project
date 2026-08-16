@@ -4,8 +4,10 @@ const pool = require("../db");
 
 // Register a new user
 exports.register = async (req, res) => {
-  const { full_name, email, password, role } = req.body;
+const { full_name, email, password } = req.body;
 
+// Public registration can only create investigator accounts
+const role = "investigator";
   try {
     // Check whether email already exists
     const existing = await pool.query(
@@ -98,6 +100,24 @@ exports.login = async (req, res) => {
 
   } catch (err) {
     console.error("Login error:", err);
+
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
+// Get all users - admin only
+exports.getAllUsers = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT user_id, full_name, email, role, created_at
+       FROM users
+       ORDER BY created_at DESC`
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Get users error:", err);
 
     res.status(500).json({
       error: err.message
