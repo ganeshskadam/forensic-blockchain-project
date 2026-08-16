@@ -464,3 +464,128 @@ test("Investigator cannot access custody history for unassigned evidence", async
 
   assert.strictEqual(result.status, 403);
 });
+test("Investigator can add custody event to assigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV007",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        action: "examined",
+        notes: "Automated security test custody event"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 201);
+  assert.strictEqual(
+    result.data.custody.evidence_id,
+    "EV007"
+  );
+  assert.strictEqual(
+    result.data.custody.action,
+    "examined"
+  );
+  assert.ok(
+    result.data.blockchain.transaction_hash
+  );
+});
+
+
+test("Investigator cannot add custody event to unassigned evidence", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV001",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        action: "examined",
+        notes: "Unauthorized custody event"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});
+
+
+test("Invalid custody action is rejected", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV007",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        action: "invalid_action",
+        notes: "Invalid action security test"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid custody action"
+  );
+});
+
+
+test("Transferred custody action requires recipient", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request(
+    "/api/custody/EV007",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        action: "transferred",
+        notes: "Missing recipient security test"
+      })
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "transferred_to is required for transferred action"
+  );
+});
