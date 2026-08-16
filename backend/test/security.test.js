@@ -914,3 +914,115 @@ test("Admin cannot assign case without user_id", async () => {
     "user_id is required"
   );
 });
+test("Admin can assign case to investigator", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const caseNumber = `CASE-TEST-${Date.now()}`;
+
+  const caseResult = await request("/api/cases", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      case_number: caseNumber,
+      title: "Security Assignment Test",
+      description: "Temporary security test case"
+    })
+  });
+
+  assert.strictEqual(caseResult.status, 201);
+  assert.ok(caseResult.data.case_id);
+
+  const caseId = caseResult.data.case_id;
+
+  const assignmentResult = await request(
+    `/api/case-assignments/${caseId}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        user_id: 2
+      })
+    }
+  );
+
+  assert.strictEqual(assignmentResult.status, 201);
+  assert.strictEqual(
+    assignmentResult.data.assignment.case_id,
+    caseId
+  );
+  assert.strictEqual(
+    assignmentResult.data.assignment.user_id,
+    2
+  );
+});
+test("Admin can view case assignments", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const caseNumber = `CASE-VIEW-${Date.now()}`;
+
+  const caseResult = await request("/api/cases", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      case_number: caseNumber,
+      title: "Assignment View Test",
+      description: "Temporary security test case"
+    })
+  });
+
+  assert.strictEqual(caseResult.status, 201);
+
+  const caseId = caseResult.data.case_id;
+
+  const assignmentResult = await request(
+    `/api/case-assignments/${caseId}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        user_id: 2
+      })
+    }
+  );
+
+  assert.strictEqual(assignmentResult.status, 201);
+
+  const result = await request(
+    `/api/case-assignments/${caseId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 200);
+  assert.strictEqual(result.data.case_id, caseId);
+  assert.strictEqual(result.data.total_assignments, 1);
+  assert.strictEqual(
+    result.data.assignments[0].user_id,
+    2
+  );
+});
