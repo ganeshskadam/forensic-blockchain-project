@@ -7,9 +7,14 @@ const investigationController =
 const { verifyToken } =
   require("../middleware/authMiddleware");
 
+const { requireRole } =
+  require("../middleware/roleMiddleware");
+
+// Investigation report - investigator or admin
 router.get(
   "/:evidence_id",
   verifyToken,
+  requireRole("investigator", "admin"),
   investigationController.getInvestigationReport
 );
 

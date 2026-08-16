@@ -3,25 +3,29 @@ const router = express.Router();
 
 const custodyController = require("../controllers/custodyController");
 const { verifyToken } = require("../middleware/authMiddleware");
+const { requireRole } = require("../middleware/roleMiddleware");
 
-// Add custody event
+// Add custody event - investigator or admin
 router.post(
   "/:evidence_id",
   verifyToken,
+  requireRole("investigator", "admin"),
   custodyController.addCustodyEvent
 );
 
-// Get custody history
+// Get custody history - investigator or admin
 router.get(
   "/:evidence_id",
   verifyToken,
+  requireRole("investigator", "admin"),
   custodyController.getCustodyHistory
 );
 
-// Verify custody history against blockchain
+// Verify custody against blockchain - investigator or admin
 router.post(
   "/:evidence_id/verify",
   verifyToken,
+  requireRole("investigator", "admin"),
   custodyController.verifyCustodyHistory
 );
 
