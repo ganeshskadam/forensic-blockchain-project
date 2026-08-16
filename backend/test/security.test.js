@@ -393,6 +393,87 @@ test("Investigator can verify custody for assigned evidence", async () => {
     result.data.blockchain_event_count
   );
 });
+test("Custody verification detects database tampering", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const pool = require("../src/db");
+
+  const custodyResult = await pool.query(
+    `SELECT
+       custody_id,
+       notes
+     FROM custody_history
+     WHERE evidence_id = $1
+     ORDER BY performed_at ASC, custody_id ASC
+     LIMIT 1`,
+    ["EV007"]
+  );
+
+  assert.ok(
+    custodyResult.rows.length > 0,
+    "EV007 must have at least one custody event"
+  );
+
+  const custodyId =
+    custodyResult.rows[0].custody_id;
+
+  const originalNotes =
+    custodyResult.rows[0].notes;
+
+  try {
+    // Tamper with the PostgreSQL record.
+    await pool.query(
+      `UPDATE custody_history
+       SET notes = $1
+       WHERE custody_id = $2`,
+      [
+        "TAMPERED DATABASE VALUE",
+        custodyId
+      ]
+    );
+
+    const result = await request(
+      "/api/custody/EV007/verify",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      }
+    );
+
+    assert.strictEqual(result.status, 200);
+
+    assert.strictEqual(
+      result.data.custody_verified,
+      false
+    );
+
+    assert.ok(
+      result.data.reason ===
+        "Custody event integrity mismatch" ||
+      result.data.reason ===
+        "Custody event count mismatch"
+    );
+
+  } finally {
+    // Always restore the original database value.
+    await pool.query(
+      `UPDATE custody_history
+       SET notes = $1
+       WHERE custody_id = $2`,
+      [
+        originalNotes,
+        custodyId
+      ]
+    );
+  }
+});
 
 test("Investigator cannot verify custody for unassigned evidence", async () => {
   const loginResult = await login(
