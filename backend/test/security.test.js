@@ -720,3 +720,81 @@ test("Investigator cannot view case assignments", async () => {
 });
 
 
+test("Investigator cannot create a case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/cases", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      case_number: `TEST-INV-${Date.now()}`,
+      title: "Unauthorized Case Creation Test"
+    })
+  });
+
+  assert.strictEqual(result.status, 403);
+});
+
+
+test("Admin cannot create duplicate case number", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/cases", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      case_number: "CASE-2026-001",
+      title: "Duplicate Case Test",
+      description: "Should be rejected"
+    })
+  });
+
+  assert.strictEqual(result.status, 409);
+  assert.strictEqual(
+    result.data.error,
+    "Case number already exists"
+  );
+});
+
+
+test("Admin cannot create case without required fields", async () => {
+  const loginResult = await login(
+    "admin@test.com",
+    "admin1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const result = await request("/api/cases", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      title: "Missing Case Number Test"
+    })
+  });
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "case_number and title are required"
+  );
+});

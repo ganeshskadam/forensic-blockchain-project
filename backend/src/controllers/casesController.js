@@ -2,11 +2,36 @@ const pool = require("../db");
 
 // Create a new case - admin only
 exports.createCase = async (req, res) => {
-  const { case_number, title, description } = req.body;
+  const {
+    case_number,
+    title,
+    description
+  } = req.body;
 
   const created_by = req.user.user_id;
 
+  // Validate required fields
+  if (!case_number || !title) {
+    return res.status(400).json({
+      error: "case_number and title are required"
+    });
+  }
+
   try {
+    // Check for duplicate case number
+    const existingCase = await pool.query(
+      `SELECT case_id
+       FROM cases
+       WHERE case_number = $1`,
+      [case_number]
+    );
+
+    if (existingCase.rows.length > 0) {
+      return res.status(409).json({
+        error: "Case number already exists"
+      });
+    }
+
     const result = await pool.query(
       `INSERT INTO cases
        (case_number, title, description, created_by)
