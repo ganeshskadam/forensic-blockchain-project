@@ -15,17 +15,17 @@ exports.uploadEvidence = async (req, res) => {
     const {
       evidence_id,
       case_id,
-      uploaded_by,
       ai_result,
       ai_confidence
     } = req.body;
 
-    if (!evidence_id || !case_id || !uploaded_by) {
+    const uploaded_by = req.user.user_id;
+
+    if (!evidence_id || !case_id) {
       return res.status(400).json({
-        error: "evidence_id, case_id and uploaded_by are required"
+        error: "evidence_id and case_id are required"
       });
     }
-
     // 1. Calculate SHA-256 from the actual uploaded file
     console.log("Calculating SHA-256...");
 

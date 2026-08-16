@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
 
 const BASE_URL = "http://localhost:5000";
 
@@ -225,6 +226,102 @@ test("Investigator cannot generate report for unassigned evidence", async () => 
       headers: {
         Authorization: `Bearer ${token}`
       }
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});
+test("Investigator can upload evidence to assigned case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const filePath = "/tmp/security-authorized-upload.txt";
+
+  fs.writeFileSync(
+    filePath,
+    "Security test authorized upload"
+  );
+
+  const form = new FormData();
+
+  form.append(
+    "evidence_id",
+    `TEST-AUTH-${Date.now()}`
+  );
+
+  form.append("case_id", "2");
+  form.append("ai_result", "pending");
+  form.append("ai_confidence", "0");
+
+  form.append(
+    "evidence",
+    new Blob([
+      fs.readFileSync(filePath)
+    ]),
+    "security-authorized-upload.txt"
+  );
+
+  const result = await request(
+    "/api/evidence/upload",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      },
+      body: form
+    }
+  );
+
+  assert.strictEqual(result.status, 201);
+});
+
+
+test("Investigator cannot upload evidence to unassigned case", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const filePath = "/tmp/security-unauthorized-upload.txt";
+
+  fs.writeFileSync(
+    filePath,
+    "Security test unauthorized upload"
+  );
+
+  const form = new FormData();
+
+  form.append(
+    "evidence_id",
+    `TEST-UNAUTH-${Date.now()}`
+  );
+
+  form.append("case_id", "1");
+  form.append("ai_result", "pending");
+  form.append("ai_confidence", "0");
+
+  form.append(
+    "evidence",
+    new Blob([
+      fs.readFileSync(filePath)
+    ]),
+    "security-unauthorized-upload.txt"
+  );
+
+  const result = await request(
+    "/api/evidence/upload",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      },
+      body: form
     }
   );
 

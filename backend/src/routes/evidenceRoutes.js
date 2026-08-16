@@ -22,6 +22,7 @@ router.post(
   verifyToken,
   requireRole("investigator", "admin"),
   upload.single("evidence"),
+  requireCaseAccess,
   evidenceController.uploadEvidence
 );
 
