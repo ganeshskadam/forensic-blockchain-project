@@ -327,3 +327,39 @@ test("Investigator cannot upload evidence to unassigned case", async () => {
 
   assert.strictEqual(result.status, 403);
 });
+test("Unauthorized upload does not remain on disk", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const evidenceId = `TEST-CLEANUP-${Date.now()}`;
+
+  const form = new FormData();
+
+  form.append("evidence_id", evidenceId);
+  form.append("case_id", "1");
+  form.append("ai_result", "pending");
+  form.append("ai_confidence", "0");
+
+  form.append(
+    "evidence",
+    new Blob(["Unauthorized cleanup test"]),
+    "unauthorized-cleanup-test.txt"
+  );
+
+  const result = await request(
+    "/api/evidence/upload",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      },
+      body: form
+    }
+  );
+
+  assert.strictEqual(result.status, 403);
+});

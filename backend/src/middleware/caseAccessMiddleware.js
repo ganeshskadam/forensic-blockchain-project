@@ -1,4 +1,24 @@
 const pool = require("../db");
+const fs = require("fs");
+
+function cleanupUploadedFile(req) {
+  if (req.file && req.file.path) {
+    try {
+      if (fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+        console.log(
+          "Cleaned up unauthorized upload:",
+          req.file.path
+        );
+      }
+    } catch (err) {
+      console.error(
+        "Failed to clean up uploaded file:",
+        err
+      );
+    }
+  }
+}
 
 // Check whether the authenticated user can access a case
 exports.requireCaseAccess = async (req, res, next) => {
@@ -12,10 +32,12 @@ exports.requireCaseAccess = async (req, res, next) => {
     // 1. URL parameter
     // 2. Request body
     // 3. Evidence record
-let caseId =
-  req.params.case_id ||
-  (req.body && req.body.case_id);
-    // Evidence routes use /:id, so resolve case_id from evidence
+    let caseId =
+      req.params.case_id ||
+      (req.body && req.body.case_id);
+
+    // Evidence routes use /:id,
+    // so resolve case_id from evidence
     if (!caseId && req.params.id) {
       const evidenceResult = await pool.query(
         `SELECT case_id
@@ -25,6 +47,8 @@ let caseId =
       );
 
       if (evidenceResult.rows.length === 0) {
+        cleanupUploadedFile(req);
+
         return res.status(404).json({
           error: "Evidence not found"
         });
@@ -43,6 +67,8 @@ let caseId =
       );
 
       if (evidenceResult.rows.length === 0) {
+        cleanupUploadedFile(req);
+
         return res.status(404).json({
           error: "Evidence not found"
         });
@@ -52,6 +78,8 @@ let caseId =
     }
 
     if (!caseId) {
+      cleanupUploadedFile(req);
+
       return res.status(400).json({
         error: "Case ID could not be determined"
       });
@@ -67,8 +95,11 @@ let caseId =
     );
 
     if (assignment.rows.length === 0) {
+      cleanupUploadedFile(req);
+
       return res.status(403).json({
-        error: "Access denied. You are not assigned to this case."
+        error:
+          "Access denied. You are not assigned to this case."
       });
     }
 
@@ -79,6 +110,8 @@ let caseId =
 
   } catch (err) {
     console.error("Case access error:", err);
+
+    cleanupUploadedFile(req);
 
     res.status(500).json({
       error: err.message
