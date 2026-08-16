@@ -1,8 +1,10 @@
 const pool = require("../db");
 
-// Create a new case
+// Create a new case - admin only
 exports.createCase = async (req, res) => {
-  const { case_number, title, description, created_by } = req.body;
+  const { case_number, title, description } = req.body;
+
+  const created_by = req.user.user_id;
 
   try {
     const result = await pool.query(
@@ -10,47 +12,107 @@ exports.createCase = async (req, res) => {
        (case_number, title, description, created_by)
        VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [case_number, title, description, created_by]
+      [
+        case_number,
+        title,
+        description,
+        created_by
+      ]
     );
 
     res.status(201).json(result.rows[0]);
+
   } catch (err) {
     console.error("Create case error:", err);
-    res.status(500).json({ error: err.message });
+
+    res.status(500).json({
+      error: err.message
+    });
   }
 };
+
 
 // Get all cases
+// Admin sees all cases.
+// Investigator sees only assigned cases.
 exports.getAllCases = async (req, res) => {
   try {
-    const result = await pool.query(
-      "SELECT * FROM cases ORDER BY created_at DESC"
-    );
+    let result;
+
+    if (req.user.role === "admin") {
+      result = await pool.query(
+        `SELECT *
+         FROM cases
+         ORDER BY created_at DESC`
+      );
+    } else {
+      result = await pool.query(
+        `SELECT c.*
+         FROM cases c
+         INNER JOIN case_assignments ca
+           ON c.case_id = ca.case_id
+         WHERE ca.user_id = $1
+         ORDER BY c.created_at DESC`,
+        [req.user.user_id]
+      );
+    }
 
     res.json(result.rows);
+
   } catch (err) {
     console.error("Get cases error:", err);
-    res.status(500).json({ error: err.message });
+
+    res.status(500).json({
+      error: err.message
+    });
   }
 };
 
+
 // Get one case by ID
+// Admin can view any case.
+// Investigator must be assigned to the case.
 exports.getCaseById = async (req, res) => {
   const { id } = req.params;
 
   try {
-    const result = await pool.query(
-      "SELECT * FROM cases WHERE case_id = $1",
-      [id]
-    );
+    let result;
+
+    if (req.user.role === "admin") {
+      result = await pool.query(
+        `SELECT *
+         FROM cases
+         WHERE case_id = $1`,
+        [id]
+      );
+    } else {
+      result = await pool.query(
+        `SELECT c.*
+         FROM cases c
+         INNER JOIN case_assignments ca
+           ON c.case_id = ca.case_id
+         WHERE c.case_id = $1
+           AND ca.user_id = $2`,
+        [
+          id,
+          req.user.user_id
+        ]
+      );
+    }
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Case not found" });
+      return res.status(404).json({
+        error: "Case not found or access denied"
+      });
     }
 
     res.json(result.rows[0]);
+
   } catch (err) {
     console.error("Get case error:", err);
-    res.status(500).json({ error: err.message });
+
+    res.status(500).json({
+      error: err.message
+    });
   }
 };

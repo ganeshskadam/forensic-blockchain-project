@@ -8,6 +8,8 @@ const evidenceRoutes = require("./routes/evidenceRoutes");
 const custodyRoutes = require("./routes/custodyRoutes");
 const investigationRoutes =
   require("./routes/investigationRoutes");
+const caseAssignmentRoutes =
+  require("./routes/caseAssignmentRoutes");
 
 const app = express();
 
@@ -21,6 +23,10 @@ app.use("/api/custody", custodyRoutes);
 app.use(
   "/api/investigation",
   investigationRoutes
+);
+app.use(
+  "/api/case-assignments",
+  caseAssignmentRoutes
 );
 
 app.get("/", (req, res) => {

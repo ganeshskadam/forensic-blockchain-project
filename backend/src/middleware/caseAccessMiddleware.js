@@ -1,0 +1,86 @@
+const pool = require("../db");
+
+// Check whether the authenticated user can access a case
+exports.requireCaseAccess = async (req, res, next) => {
+  try {
+    // Admins can access every case
+    if (req.user.role === "admin") {
+      return next();
+    }
+
+    // Get case ID from:
+    // 1. URL parameter
+    // 2. Request body
+    // 3. Evidence record
+    let caseId = req.params.case_id || req.body.case_id;
+
+    // Evidence routes use /:id, so resolve case_id from evidence
+    if (!caseId && req.params.id) {
+      const evidenceResult = await pool.query(
+        `SELECT case_id
+         FROM evidence
+         WHERE evidence_id = $1`,
+        [req.params.id]
+      );
+
+      if (evidenceResult.rows.length === 0) {
+        return res.status(404).json({
+          error: "Evidence not found"
+        });
+      }
+
+      caseId = evidenceResult.rows[0].case_id;
+    }
+
+    // Investigation/custody routes use evidence_id
+    if (!caseId && req.params.evidence_id) {
+      const evidenceResult = await pool.query(
+        `SELECT case_id
+         FROM evidence
+         WHERE evidence_id = $1`,
+        [req.params.evidence_id]
+      );
+
+      if (evidenceResult.rows.length === 0) {
+        return res.status(404).json({
+          error: "Evidence not found"
+        });
+      }
+
+      caseId = evidenceResult.rows[0].case_id;
+    }
+
+    if (!caseId) {
+      return res.status(400).json({
+        error: "Case ID could not be determined"
+      });
+    }
+
+    // Check whether this investigator is assigned to the case
+    const assignment = await pool.query(
+      `SELECT assignment_id
+       FROM case_assignments
+       WHERE case_id = $1
+         AND user_id = $2`,
+      [caseId, req.user.user_id]
+    );
+
+    if (assignment.rows.length === 0) {
+      return res.status(403).json({
+        error: "Access denied. You are not assigned to this case."
+      });
+    }
+
+    // Store case ID for controllers that may need it
+    req.case_id = Number(caseId);
+
+    next();
+
+  } catch (err) {
+    console.error("Case access error:", err);
+
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
