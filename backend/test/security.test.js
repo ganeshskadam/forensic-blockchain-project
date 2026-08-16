@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
+const pool = require("../src/db");
 
 const BASE_URL = "http://localhost:5000";
 
@@ -1327,4 +1328,126 @@ test("Investigator cannot create duplicate evidence ID", async () => {
     result.data.error,
     "Evidence ID already exists"
   );
+});
+test("Investigator cannot verify evidence with path traversal", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const pool = require("../src/db");
+
+  const evidenceId =
+    `TEST-PATH-TRAVERSAL-${Date.now()}`;
+
+  await pool.query(
+    `INSERT INTO evidence (
+      evidence_id,
+      case_id,
+      file_name,
+      file_type,
+      file_size_bytes,
+      sha256_hash,
+      storage_path,
+      uploaded_by
+    )
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [
+      evidenceId,
+      2,
+      "path-test.txt",
+      "text/plain",
+      10,
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "uploads/evidence/../../package.json",
+      2
+    ]
+  );
+
+  const result = await request(
+    `/api/evidence/${evidenceId}/verify`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 400);
+  assert.strictEqual(
+    result.data.error,
+    "Invalid evidence storage path"
+  );
+
+  await pool.query(
+    `DELETE FROM evidence
+     WHERE evidence_id = $1`,
+    [evidenceId]
+  );
+
+});
+
+
+test("Investigator cannot verify missing evidence file", async () => {
+  const loginResult = await login(
+    "investigator@test.com",
+    "test1234"
+  );
+
+  const token = loginResult.data.token;
+
+  const pool = require("../src/db");
+
+  const evidenceId =
+    `TEST-MISSING-FILE-${Date.now()}`;
+
+  await pool.query(
+    `INSERT INTO evidence (
+      evidence_id,
+      case_id,
+      file_name,
+      file_type,
+      file_size_bytes,
+      sha256_hash,
+      storage_path,
+      uploaded_by
+    )
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [
+      evidenceId,
+      2,
+      "missing-file.txt",
+      "text/plain",
+      10,
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "uploads/evidence/file-that-does-not-exist.txt",
+      2
+    ]
+  );
+
+  const result = await request(
+    `/api/evidence/${evidenceId}/verify`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    }
+  );
+
+  assert.strictEqual(result.status, 404);
+  assert.strictEqual(
+    result.data.error,
+    "Evidence file not found"
+  );
+
+  await pool.query(
+    `DELETE FROM evidence
+     WHERE evidence_id = $1`,
+    [evidenceId]
+  );
+
 });

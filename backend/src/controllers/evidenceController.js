@@ -4,14 +4,12 @@ const path = require("path");
 const fs = require("fs");
 const calculateSHA256 = require("../utils/hashFile");
 
-
 // ============================================================
 // Upload real evidence file
 // ============================================================
 
 exports.uploadEvidence = async (req, res) => {
   try {
-    // Check uploaded file
     if (!req.file) {
       return res.status(400).json({
         error: "No evidence file uploaded"
@@ -30,19 +28,13 @@ exports.uploadEvidence = async (req, res) => {
 
     // Validate required fields
     if (!evidence_id || !case_id) {
-      // Remove invalid uploaded file
       try {
-        if (
-          req.file.path &&
-          fs.existsSync(req.file.path)
-        ) {
+        if (req.file.path && fs.existsSync(req.file.path)) {
           fs.unlinkSync(req.file.path);
+          console.log("Cleaned up invalid upload:", req.file.path);
         }
       } catch (cleanupError) {
-        console.error(
-          "Failed to clean up invalid upload:",
-          cleanupError
-        );
+        console.error("Failed to clean up invalid upload:", cleanupError);
       }
 
       return res.status(400).json({
@@ -57,19 +49,13 @@ exports.uploadEvidence = async (req, res) => {
       !Number.isInteger(caseIdNumber) ||
       caseIdNumber <= 0
     ) {
-      // Remove invalid uploaded file
       try {
-        if (
-          req.file.path &&
-          fs.existsSync(req.file.path)
-        ) {
+        if (req.file.path && fs.existsSync(req.file.path)) {
           fs.unlinkSync(req.file.path);
+          console.log("Cleaned up invalid upload:", req.file.path);
         }
       } catch (cleanupError) {
-        console.error(
-          "Failed to clean up invalid upload:",
-          cleanupError
-        );
+        console.error("Failed to clean up invalid upload:", cleanupError);
       }
 
       return res.status(400).json({
@@ -77,39 +63,7 @@ exports.uploadEvidence = async (req, res) => {
       });
     }
 
-    // Check duplicate evidence ID
-    const existingEvidence = await pool.query(
-      `SELECT evidence_id
-       FROM evidence
-       WHERE evidence_id = $1`,
-      [evidence_id]
-    );
-
-    if (existingEvidence.rows.length > 0) {
-      // Remove duplicate upload
-      try {
-        if (
-          req.file.path &&
-          fs.existsSync(req.file.path)
-        ) {
-          fs.unlinkSync(req.file.path);
-        }
-      } catch (cleanupError) {
-        console.error(
-          "Failed to clean up duplicate upload:",
-          cleanupError
-        );
-      }
-
-      return res.status(409).json({
-        error: "Evidence ID already exists"
-      });
-    }
-
-    // ========================================================
-    // Calculate SHA-256 from the ACTUAL uploaded file
-    // ========================================================
-
+    // Validate SHA-256 only after calculating it
     console.log("Calculating SHA-256...");
 
     const sha256_hash =
@@ -120,20 +74,41 @@ exports.uploadEvidence = async (req, res) => {
       sha256_hash
     );
 
-    // ========================================================
-    // Register REAL file hash on blockchain
-    // ========================================================
+    // Check duplicate evidence ID before blockchain registration
+    const existingEvidence = await pool.query(
+      `SELECT evidence_id
+       FROM evidence
+       WHERE evidence_id = $1`,
+      [evidence_id]
+    );
 
+    if (existingEvidence.rows.length > 0) {
+      try {
+        if (req.file.path && fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+          console.log("Cleaned up duplicate upload:", req.file.path);
+        }
+      } catch (cleanupError) {
+        console.error("Failed to clean up duplicate upload:", cleanupError);
+      }
+
+      return res.status(409).json({
+        error: "Evidence ID already exists"
+      });
+    }
+
+    // Register real file hash on blockchain
     console.log(
       `Registering ${evidence_id} on blockchain...`
     );
 
-    const tx = await contract.registerEvidence(
-      evidence_id,
-      sha256_hash,
-      ai_result || "pending",
-      Number(ai_confidence) || 0
-    );
+    const tx =
+      await contract.registerEvidence(
+        evidence_id,
+        sha256_hash,
+        ai_result || "pending",
+        Number(ai_confidence) || 0
+      );
 
     console.log(
       "Blockchain transaction:",
@@ -147,10 +122,7 @@ exports.uploadEvidence = async (req, res) => {
       receipt.blockNumber
     );
 
-    // ========================================================
     // Save metadata in PostgreSQL
-    // ========================================================
-
     const result = await pool.query(
       `INSERT INTO evidence (
         evidence_id,
@@ -183,10 +155,7 @@ exports.uploadEvidence = async (req, res) => {
       ]
     );
 
-    // ========================================================
     // Return complete result
-    // ========================================================
-
     res.status(201).json({
       message:
         "Evidence file uploaded and registered successfully",
@@ -194,13 +163,10 @@ exports.uploadEvidence = async (req, res) => {
       file: {
         original_name:
           req.file.originalname,
-
         stored_name:
           req.file.filename,
-
         size_bytes:
           req.file.size,
-
         mime_type:
           req.file.mimetype
       },
@@ -212,10 +178,8 @@ exports.uploadEvidence = async (req, res) => {
       blockchain: {
         transaction_hash:
           tx.hash,
-
         block_number:
           receipt.blockNumber,
-
         contract_address:
           process.env.CONTRACT_ADDRESS
       },
@@ -230,7 +194,7 @@ exports.uploadEvidence = async (req, res) => {
       err
     );
 
-    // Cleanup uploaded file if request failed
+    // Remove uploaded file if processing fails.
     try {
       if (
         req.file &&
@@ -238,7 +202,6 @@ exports.uploadEvidence = async (req, res) => {
         fs.existsSync(req.file.path)
       ) {
         fs.unlinkSync(req.file.path);
-
         console.log(
           "Cleaned up failed upload:",
           req.file.path
@@ -277,12 +240,10 @@ exports.createEvidence = async (req, res) => {
 
   // Always use authenticated user.
   // Never trust uploaded_by from request body.
-  const uploaded_by = req.user.user_id;
+  const uploaded_by =
+    req.user.user_id;
 
-  // ==========================================================
   // Validate required fields
-  // ==========================================================
-
   if (
     !evidence_id ||
     !case_id ||
@@ -295,11 +256,9 @@ exports.createEvidence = async (req, res) => {
     });
   }
 
-  // ==========================================================
   // Validate case_id
-  // ==========================================================
-
-  const caseIdNumber = Number(case_id);
+  const caseIdNumber =
+    Number(case_id);
 
   if (
     !Number.isInteger(caseIdNumber) ||
@@ -310,11 +269,12 @@ exports.createEvidence = async (req, res) => {
     });
   }
 
-  // ==========================================================
   // Validate SHA-256 format
-  // ==========================================================
-
-  if (!/^[a-fA-F0-9]{64}$/.test(sha256_hash)) {
+  if (
+    !/^[a-fA-F0-9]{64}$/.test(
+      sha256_hash
+    )
+  ) {
     return res.status(400).json({
       error:
         "sha256_hash must be a valid 64-character hexadecimal SHA-256 hash"
@@ -322,58 +282,53 @@ exports.createEvidence = async (req, res) => {
   }
 
   try {
-    // ========================================================
     // Check duplicate evidence ID
-    // ========================================================
+    // BEFORE blockchain registration
+    const existingEvidence =
+      await pool.query(
+        `SELECT evidence_id
+         FROM evidence
+         WHERE evidence_id = $1`,
+        [evidence_id]
+      );
 
-    const existingEvidence = await pool.query(
-      `SELECT evidence_id
-       FROM evidence
-       WHERE evidence_id = $1`,
-      [evidence_id]
-    );
-
-    if (existingEvidence.rows.length > 0) {
+    if (
+      existingEvidence.rows.length > 0
+    ) {
       return res.status(409).json({
-        error: "Evidence ID already exists"
+        error:
+          "Evidence ID already exists"
       });
     }
 
-    // ========================================================
     // Register evidence on blockchain
-    // ========================================================
-
     console.log(
       `Registering ${evidence_id} on blockchain...`
     );
 
-    const tx = await contract.registerEvidence(
-      evidence_id,
-      sha256_hash,
-      ai_result || "pending",
-      Number(ai_confidence) || 0
-    );
+    const tx =
+      await contract.registerEvidence(
+        evidence_id,
+        sha256_hash,
+        ai_result || "pending",
+        Number(ai_confidence) || 0
+      );
 
     console.log(
       "Blockchain transaction:",
       tx.hash
     );
 
-    // ========================================================
     // Wait for blockchain confirmation
-    // ========================================================
-
-    const receipt = await tx.wait();
+    const receipt =
+      await tx.wait();
 
     console.log(
       "Blockchain confirmed in block:",
       receipt.blockNumber
     );
 
-    // ========================================================
-    // Save evidence metadata in PostgreSQL
-    // ========================================================
-
+    // Save evidence metadata
     const result = await pool.query(
       `INSERT INTO evidence (
         evidence_id,
@@ -403,10 +358,7 @@ exports.createEvidence = async (req, res) => {
       ]
     );
 
-    // ========================================================
     // Return combined result
-    // ========================================================
-
     res.status(201).json({
       message:
         "Evidence registered successfully",
@@ -414,10 +366,8 @@ exports.createEvidence = async (req, res) => {
       blockchain: {
         transaction_hash:
           tx.hash,
-
         block_number:
           receipt.blockNumber,
-
         contract_address:
           process.env.CONTRACT_ADDRESS
       },
@@ -441,23 +391,25 @@ exports.createEvidence = async (req, res) => {
 
 // ============================================================
 // Get all evidence
-// ============================================================
-//
 // Admin sees all evidence.
 // Investigator sees only evidence from assigned cases.
 // ============================================================
 
-exports.getAllEvidence = async (req, res) => {
+exports.getAllEvidence = async (
+  req,
+  res
+) => {
   try {
     let result;
 
-    if (req.user.role === "admin") {
+    if (
+      req.user.role === "admin"
+    ) {
       result = await pool.query(
         `SELECT *
          FROM evidence
          ORDER BY uploaded_at DESC`
       );
-
     } else {
       result = await pool.query(
         `SELECT e.*
@@ -489,24 +441,34 @@ exports.getAllEvidence = async (req, res) => {
 // Get evidence by ID
 // ============================================================
 
-exports.getEvidenceById = async (req, res) => {
-  const { id } = req.params;
+exports.getEvidenceById = async (
+  req,
+  res
+) => {
+  const { id } =
+    req.params;
 
   try {
-    const result = await pool.query(
-      `SELECT *
-       FROM evidence
-       WHERE evidence_id = $1`,
-      [id]
-    );
+    const result =
+      await pool.query(
+        `SELECT *
+         FROM evidence
+         WHERE evidence_id = $1`,
+        [id]
+      );
 
-    if (result.rows.length === 0) {
+    if (
+      result.rows.length === 0
+    ) {
       return res.status(404).json({
-        error: "Evidence not found"
+        error:
+          "Evidence not found"
       });
     }
 
-    res.json(result.rows[0]);
+    res.json(
+      result.rows[0]
+    );
 
   } catch (err) {
     console.error(
@@ -522,25 +484,33 @@ exports.getEvidenceById = async (req, res) => {
 
 
 // ============================================================
-// Verify evidence integrity against actual stored file
+// Verify evidence integrity
+// against the actual stored file
 // ============================================================
 
-exports.verifyEvidence = async (req, res) => {
-  const { id } = req.params;
+exports.verifyEvidence = async (
+  req,
+  res
+) => {
+  const { id } =
+    req.params;
 
   try {
     // ========================================================
     // Get evidence metadata from PostgreSQL
     // ========================================================
 
-    const dbResult = await pool.query(
-      `SELECT *
-       FROM evidence
-       WHERE evidence_id = $1`,
-      [id]
-    );
+    const dbResult =
+      await pool.query(
+        `SELECT *
+         FROM evidence
+         WHERE evidence_id = $1`,
+        [id]
+      );
 
-    if (dbResult.rows.length === 0) {
+    if (
+      dbResult.rows.length === 0
+    ) {
       return res.status(404).json({
         error:
           "Evidence not found in database"
@@ -551,13 +521,47 @@ exports.verifyEvidence = async (req, res) => {
       dbResult.rows[0];
 
     // ========================================================
-    // Get actual stored evidence file
+    // Validate storage path
     // ========================================================
 
-    const filePath = path.resolve(
-      process.cwd(),
-      evidenceRecord.storage_path
-    );
+    const evidenceDirectory =
+      path.resolve(
+        process.cwd(),
+        "uploads/evidence"
+      );
+
+    const filePath =
+      path.resolve(
+        process.cwd(),
+        evidenceRecord.storage_path
+      );
+
+    // Prevent path traversal outside
+    // the evidence directory.
+    if (
+      filePath !== evidenceDirectory &&
+      !filePath.startsWith(
+        `${evidenceDirectory}${path.sep}`
+      )
+    ) {
+      return res.status(400).json({
+        error:
+          "Invalid evidence storage path"
+      });
+    }
+
+    // ========================================================
+    // Check whether actual file exists
+    // ========================================================
+
+    if (
+      !fs.existsSync(filePath)
+    ) {
+      return res.status(404).json({
+        error:
+          "Evidence file not found"
+      });
+    }
 
     // ========================================================
     // Calculate SHA-256 from actual file
@@ -568,7 +572,9 @@ exports.verifyEvidence = async (req, res) => {
     );
 
     const current_hash =
-      await calculateSHA256(filePath);
+      await calculateSHA256(
+        filePath
+      );
 
     console.log(
       "Current file hash:",
@@ -576,7 +582,8 @@ exports.verifyEvidence = async (req, res) => {
     );
 
     // ========================================================
-    // Compare actual file hash against blockchain
+    // Compare actual file hash
+    // against blockchain
     // ========================================================
 
     const matches =
@@ -608,7 +615,8 @@ exports.verifyEvidence = async (req, res) => {
     // ========================================================
 
     res.json({
-      evidence_id: id,
+      evidence_id:
+        id,
 
       stored_hash:
         evidenceRecord.sha256_hash,
@@ -619,12 +627,14 @@ exports.verifyEvidence = async (req, res) => {
       integrity_verified:
         matches,
 
-      status: matches
-        ? "Evidence authentic - hash matches blockchain record"
-        : "WARNING: Evidence may be tampered - hash mismatch detected",
+      status:
+        matches
+          ? "Evidence authentic - hash matches blockchain record"
+          : "WARNING: Evidence may be tampered - hash mismatch detected",
 
       ai_result:
-        evidenceRecord.ai_result || null
+        evidenceRecord.ai_result ||
+        null
     });
 
   } catch (err) {
