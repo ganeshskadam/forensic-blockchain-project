@@ -18,5 +18,11 @@ router.get(
   custodyController.getCustodyHistory
 );
 
-module.exports = router;
+// Verify custody history against blockchain
+router.post(
+  "/:evidence_id/verify",
+  verifyToken,
+  custodyController.verifyCustodyHistory
+);
 
+module.exports = router;

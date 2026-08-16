@@ -94,4 +94,104 @@ describe("EvidenceRegistration", function () {
 
     expect(count).to.equal(2n);
   });
+   it("should register a custody event", async function () {
+    await evidenceContract.registerEvidence(
+      "EV006",
+      "hash006",
+      "authentic",
+      99
+    );
+
+    const eventHash = ethers.keccak256(
+      ethers.toUtf8Bytes("EV006:examined:initial review")
+    );
+
+    await evidenceContract.registerCustodyEvent(
+      "EV006",
+      "examined",
+      eventHash
+    );
+
+    const count =
+      await evidenceContract.getCustodyEventCount("EV006");
+
+    expect(count).to.equal(1n);
+  });
+
+  it("should retrieve custody event details", async function () {
+    await evidenceContract.registerEvidence(
+      "EV007",
+      "hash007",
+      "authentic",
+      98
+    );
+
+    const eventHash = ethers.keccak256(
+      ethers.toUtf8Bytes("EV007:transferred:admin review")
+    );
+
+    await evidenceContract.registerCustodyEvent(
+      "EV007",
+      "transferred",
+      eventHash
+    );
+
+    const event =
+      await evidenceContract.getCustodyEvent("EV007", 0);
+
+    expect(event.action).to.equal("transferred");
+    expect(event.performedBy).to.equal(
+      (await ethers.getSigners())[0].address
+    );
+    expect(event.eventHash).to.equal(eventHash);
+  });
+
+  it("should track multiple custody events", async function () {
+    await evidenceContract.registerEvidence(
+      "EV008",
+      "hash008",
+      "authentic",
+      97
+    );
+
+    const hash1 = ethers.keccak256(
+      ethers.toUtf8Bytes("EV008:collected")
+    );
+
+    const hash2 = ethers.keccak256(
+      ethers.toUtf8Bytes("EV008:examined")
+    );
+
+    await evidenceContract.registerCustodyEvent(
+      "EV008",
+      "collected",
+      hash1
+    );
+
+    await evidenceContract.registerCustodyEvent(
+      "EV008",
+      "examined",
+      hash2
+    );
+
+    const count =
+      await evidenceContract.getCustodyEventCount("EV008");
+
+    expect(count).to.equal(2n);
+  });
+
+  it("should reject custody event for unknown evidence", async function () {
+    const eventHash = ethers.keccak256(
+      ethers.toUtf8Bytes("unknown evidence")
+    );
+
+    await expect(
+      evidenceContract.registerCustodyEvent(
+        "EV999",
+        "examined",
+        eventHash
+      )
+    ).to.be.revertedWith("Evidence not found");
+  });
+
 });

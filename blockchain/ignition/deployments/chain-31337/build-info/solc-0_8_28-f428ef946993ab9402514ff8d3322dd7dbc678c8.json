@@ -1,0 +1,49 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-f428ef946993ab9402514ff8d3322dd7dbc678c8",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "compilerType": "solc",
+  "toolVersions": {
+    "hardhat": "3.13.0"
+  },
+  "userSourceNameMap": {
+    "contracts/EvidenceRegistration.sol": "project/contracts/EvidenceRegistration.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/EvidenceRegistration.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\ncontract EvidenceRegistration {\n\n    struct Evidence {\n        string evidenceId;\n        string sha256Hash;\n        string aiResult;\n        uint256 aiConfidence;\n        address uploader;\n        uint256 timestamp;\n        bool exists;\n    }\n\n    struct CustodyEvent {\n        string action;\n        address performedBy;\n        uint256 timestamp;\n        bytes32 eventHash;\n    }\n\n    mapping(string => Evidence) private evidenceRecords;\n    mapping(string => CustodyEvent[]) private custodyEvents;\n\n    string[] private evidenceIds;\n\n    event EvidenceRegistered(\n        string evidenceId,\n        string sha256Hash,\n        string aiResult,\n        uint256 aiConfidence,\n        address uploader,\n        uint256 timestamp\n    );\n\n    event CustodyEventRegistered(\n        string evidenceId,\n        string action,\n        address performedBy,\n        uint256 timestamp,\n        bytes32 eventHash\n    );\n\n    function registerEvidence(\n        string memory _evidenceId,\n        string memory _sha256Hash,\n        string memory _aiResult,\n        uint256 _aiConfidence\n    ) public {\n        require(\n            !evidenceRecords[_evidenceId].exists,\n            \"Evidence already registered\"\n        );\n\n        evidenceRecords[_evidenceId] = Evidence({\n            evidenceId: _evidenceId,\n            sha256Hash: _sha256Hash,\n            aiResult: _aiResult,\n            aiConfidence: _aiConfidence,\n            uploader: msg.sender,\n            timestamp: block.timestamp,\n            exists: true\n        });\n\n        evidenceIds.push(_evidenceId);\n\n        emit EvidenceRegistered(\n            _evidenceId,\n            _sha256Hash,\n            _aiResult,\n            _aiConfidence,\n            msg.sender,\n            block.timestamp\n        );\n    }\n\n    function getEvidence(string memory _evidenceId) public view returns (\n        string memory sha256Hash,\n        string memory aiResult,\n        uint256 aiConfidence,\n        address uploader,\n        uint256 timestamp\n    ) {\n        require(\n            evidenceRecords[_evidenceId].exists,\n            \"Evidence not found\"\n        );\n\n        Evidence memory e = evidenceRecords[_evidenceId];\n\n        return (\n            e.sha256Hash,\n            e.aiResult,\n            e.aiConfidence,\n            e.uploader,\n            e.timestamp\n        );\n    }\n\n    function verifyEvidence(\n        string memory _evidenceId,\n        string memory _currentHash\n    ) public view returns (bool matches) {\n        require(\n            evidenceRecords[_evidenceId].exists,\n            \"Evidence not found\"\n        );\n\n        return keccak256(bytes(evidenceRecords[_evidenceId].sha256Hash))\n            == keccak256(bytes(_currentHash));\n    }\n\n    // Register a chain-of-custody event\n    function registerCustodyEvent(\n        string memory _evidenceId,\n        string memory _action,\n        bytes32 _eventHash\n    ) public {\n        require(\n            evidenceRecords[_evidenceId].exists,\n            \"Evidence not found\"\n        );\n\n        custodyEvents[_evidenceId].push(\n            CustodyEvent({\n                action: _action,\n                performedBy: msg.sender,\n                timestamp: block.timestamp,\n                eventHash: _eventHash\n            })\n        );\n\n        emit CustodyEventRegistered(\n            _evidenceId,\n            _action,\n            msg.sender,\n            block.timestamp,\n            _eventHash\n        );\n    }\n\n    // Get number of custody events\n    function getCustodyEventCount(\n        string memory _evidenceId\n    ) public view returns (uint256) {\n        require(\n            evidenceRecords[_evidenceId].exists,\n            \"Evidence not found\"\n        );\n\n        return custodyEvents[_evidenceId].length;\n    }\n\n    // Get a custody event\n    function getCustodyEvent(\n        string memory _evidenceId,\n        uint256 _index\n    ) public view returns (\n        string memory action,\n        address performedBy,\n        uint256 timestamp,\n        bytes32 eventHash\n    ) {\n        require(\n            evidenceRecords[_evidenceId].exists,\n            \"Evidence not found\"\n        );\n\n        require(\n            _index < custodyEvents[_evidenceId].length,\n            \"Custody event not found\"\n        );\n\n        CustodyEvent memory eventRecord =\n            custodyEvents[_evidenceId][_index];\n\n        return (\n            eventRecord.action,\n            eventRecord.performedBy,\n            eventRecord.timestamp,\n            eventRecord.eventHash\n        );\n    }\n\n    function getTotalEvidenceCount() public view returns (uint256) {\n        return evidenceIds.length;\n    }\n}\n"
+      }
+    }
+  }
+}
