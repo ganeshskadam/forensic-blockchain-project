@@ -32,3 +32,6 @@
 
 # Hardhat Ignition generated build info
 /ignition/deployments/chain-*/build-info/
+
+# Local Hardhat Ignition deployment state
+/ignition/deployments/chain-*/
