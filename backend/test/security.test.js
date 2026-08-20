@@ -1,7 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
+const crypto = require("crypto");
 const pool = require("../src/db");
+const { contract } = require("../src/blockchain");
 
 const BASE_URL = "http://localhost:5000";
 
@@ -38,6 +40,197 @@ async function request(path, options = {}) {
     data
   };
 }
+
+
+async function syncEV007ToBlockchain() {
+  const evidenceResult = await pool.query(
+    `SELECT evidence_id, sha256_hash
+     FROM evidence
+     WHERE evidence_id = $1`,
+    ["EV007"]
+  );
+
+  assert.strictEqual(
+    evidenceResult.rows.length,
+    1,
+    "EV007 must exist in PostgreSQL"
+  );
+
+  const evidence = evidenceResult.rows[0];
+
+  // --------------------------------------------------------
+  // 1. Make sure EV007 exists on the current blockchain
+  // --------------------------------------------------------
+
+  let blockchainEvidenceExists = true;
+
+  try {
+    await contract.getEvidence("EV007");
+  } catch {
+    blockchainEvidenceExists = false;
+  }
+
+  if (!blockchainEvidenceExists) {
+    const tx = await contract.registerEvidence(
+      evidence.evidence_id,
+      evidence.sha256_hash,
+      "pending",
+      0
+    );
+
+    await tx.wait();
+
+    console.log(
+      "EV007 registered on new blockchain:",
+      tx.hash
+    );
+  }
+
+  // Always point PostgreSQL to the current contract.
+  await pool.query(
+    `UPDATE evidence
+     SET contract_address = $1
+     WHERE evidence_id = $2`,
+    [
+      contract.target,
+      evidence.evidence_id
+    ]
+  );
+
+  // --------------------------------------------------------
+  // 2. Load ALL PostgreSQL custody events
+  // --------------------------------------------------------
+
+  const custodyResult = await pool.query(
+    `SELECT
+       custody_id,
+       evidence_id,
+       action,
+       performed_by,
+       transferred_to,
+       notes
+     FROM custody_history
+     WHERE evidence_id = $1
+     ORDER BY performed_at ASC, custody_id ASC`,
+    ["EV007"]
+  );
+
+  const dbEvents = custodyResult.rows;
+
+  // --------------------------------------------------------
+  // 3. Check current blockchain custody state
+  // --------------------------------------------------------
+
+  const blockchainCount = Number(
+    await contract.getCustodyEventCount("EV007")
+  );
+
+  // If blockchain already contains exactly the required
+  // number of events, don't create duplicates.
+  if (blockchainCount === dbEvents.length) {
+    return;
+  }
+
+  // A partially populated chain is unsafe for this fixture.
+  assert.strictEqual(
+    blockchainCount,
+    0,
+    "EV007 blockchain custody state is partially populated"
+  );
+
+  // --------------------------------------------------------
+  // 4. Register every PostgreSQL custody event
+  // --------------------------------------------------------
+
+
+  for (const dbEvent of dbEvents) {
+    const eventData = [
+      dbEvent.evidence_id,
+      dbEvent.action,
+      dbEvent.performed_by,
+      dbEvent.transferred_to || "",
+      dbEvent.notes || ""
+    ].join("|");
+
+    const eventHash =
+      "0x" +
+      crypto
+        .createHash("sha256")
+        .update(eventData)
+        .digest("hex");
+
+  const tx = await contract.registerCustodyEvent(
+  dbEvent.evidence_id,
+  dbEvent.action,
+  eventHash
+);
+
+await tx.wait();
+
+    // Save the NEW transaction hash because the old
+    // Hardhat blockchain was destroyed after shutdown.
+    await pool.query(
+      `UPDATE custody_history
+       SET blockchain_tx_hash = $1
+       WHERE custody_id = $2`,
+      [
+        tx.hash,
+        dbEvent.custody_id
+      ]
+    );
+
+    // Increment exactly ONCE.
+  }
+
+  // --------------------------------------------------------
+  // 5. Final consistency check
+  // --------------------------------------------------------
+
+  const finalCount = Number(
+    await contract.getCustodyEventCount("EV007")
+  );
+
+  assert.strictEqual(
+    finalCount,
+    dbEvents.length,
+    "Blockchain custody count must match PostgreSQL"
+  );
+}
+
+test("Synchronize EV007 blockchain fixture", async () => {
+  await syncEV007ToBlockchain();
+
+  const blockchainEvidence =
+    await contract.getEvidence("EV007");
+
+  const databaseEvidence = await pool.query(
+    `SELECT sha256_hash
+     FROM evidence
+     WHERE evidence_id = $1`,
+    ["EV007"]
+  );
+
+  assert.strictEqual(
+    blockchainEvidence.sha256Hash,
+    databaseEvidence.rows[0].sha256_hash
+  );
+
+  const databaseCustody = await pool.query(
+    `SELECT COUNT(*)::int AS count
+     FROM custody_history
+     WHERE evidence_id = $1`,
+    ["EV007"]
+  );
+
+  const blockchainCustodyCount = Number(
+    await contract.getCustodyEventCount("EV007")
+  );
+
+  assert.strictEqual(
+    blockchainCustodyCount,
+    databaseCustody.rows[0].count
+  );
+});
 
 test("Health check - API is running", async () => {
   const result = await request("/");

@@ -12,12 +12,22 @@ const artifactPath = path.join(
   "../../blockchain/ignition/deployments/chain-31337/artifacts/EvidenceRegistrationModule#EvidenceRegistration.json"
 );
 
-const artifact = JSON.parse(fs.readFileSync(artifactPath, "utf8"));
+const artifact = JSON.parse(
+  fs.readFileSync(artifactPath, "utf8")
+);
 
 const provider = new ethers.JsonRpcProvider(RPC_URL);
 
 // Account #0 signer
-const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
+const baseWallet = new ethers.Wallet(
+  PRIVATE_KEY,
+  provider
+);
+
+// Manage transaction nonces automatically
+const wallet = new ethers.NonceManager(
+  baseWallet
+);
 
 // Contract connected to signer — can read AND write
 const contract = new ethers.Contract(
