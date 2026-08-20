@@ -4,15 +4,59 @@ const pool = require("../db");
 
 // Register a new user
 exports.register = async (req, res) => {
-const { full_name, email, password } = req.body;
+  const { full_name, email, password } = req.body || {};
 
-// Public registration can only create investigator accounts
-const role = "investigator";
+  // Public registration can only create investigator accounts
+  const role = "investigator";
+
+  // Validate required fields
+  if (
+    typeof full_name !== "string" ||
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !full_name.trim() ||
+    !email.trim() ||
+    !password
+  ) {
+    return res.status(400).json({
+      error: "Full name, email and password are required"
+    });
+  }
+
+  // Validate field lengths against database limits
+  if (full_name.trim().length > 150) {
+    return res.status(400).json({
+      error: "Full name is too long"
+    });
+  }
+
+  if (email.trim().length > 150) {
+    return res.status(400).json({
+      error: "Email is too long"
+    });
+  }
+
+  // Basic email format validation
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!emailPattern.test(email.trim())) {
+    return res.status(400).json({
+      error: "Invalid email format"
+    });
+  }
+
+  // Minimum password length
+  if (password.length < 8) {
+    return res.status(400).json({
+      error: "Password must be at least 8 characters"
+    });
+  }
+
   try {
     // Check whether email already exists
     const existing = await pool.query(
       "SELECT user_id FROM users WHERE email = $1",
-      [email]
+      [email.trim()]
     );
 
     if (existing.rows.length > 0) {
@@ -24,13 +68,18 @@ const role = "investigator";
     // Hash password
     const password_hash = await bcrypt.hash(password, 10);
 
-    // Create user
+    // Create investigator
     const result = await pool.query(
       `INSERT INTO users
        (full_name, email, password_hash, role)
        VALUES ($1, $2, $3, $4)
        RETURNING user_id, full_name, email, role, created_at`,
-      [full_name, email, password_hash, role]
+      [
+        full_name.trim(),
+        email.trim(),
+        password_hash,
+        role
+      ]
     );
 
     res.status(201).json(result.rows[0]);
@@ -39,14 +88,14 @@ const role = "investigator";
     console.error("Registration error:", err);
 
     res.status(500).json({
-      error: err.message
+      error: "Internal server error"
     });
   }
 };
 
 // Login
 exports.login = async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password } = req.body || {};
 
   try {
     const result = await pool.query(
@@ -102,10 +151,11 @@ exports.login = async (req, res) => {
     console.error("Login error:", err);
 
     res.status(500).json({
-      error: err.message
+      error: "Internal server error"
     });
   }
 };
+
 // Get all users - admin only
 exports.getAllUsers = async (req, res) => {
   try {
@@ -116,11 +166,12 @@ exports.getAllUsers = async (req, res) => {
     );
 
     res.json(result.rows);
+
   } catch (err) {
     console.error("Get users error:", err);
 
     res.status(500).json({
-      error: err.message
+      error: "Internal server error"
     });
   }
 };

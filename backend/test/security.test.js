@@ -1728,3 +1728,69 @@ test("Investigator cannot verify missing evidence file", async () => {
   );
 
 });
+test("Registration rejects missing required fields", async () => {
+  const response = await request("/api/auth/register", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({})
+  });
+
+  assert.strictEqual(response.status, 400);
+  assert.ok(response.data.error);
+});
+
+test("Registration cannot create an admin account", async () => {
+  const uniqueEmail = `security-${Date.now()}@example.com`;
+
+  const response = await request("/api/auth/register", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      full_name: "Security Test User",
+      email: uniqueEmail,
+      password: "StrongPassword123!",
+      role: "admin"
+    })
+  });
+
+  assert.strictEqual(response.status, 201);
+  assert.strictEqual(response.data.role, "investigator");
+});
+
+test("Registration rejects invalid email", async () => {
+  const response = await request("/api/auth/register", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      full_name: "Invalid Email User",
+      email: "not-an-email",
+      password: "StrongPassword123!"
+    })
+  });
+
+  assert.strictEqual(response.status, 400);
+  assert.ok(response.data.error);
+});
+
+test("Registration rejects short password", async () => {
+  const response = await request("/api/auth/register", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      full_name: "Short Password User",
+      email: `short-${Date.now()}@example.com`,
+      password: "123"
+    })
+  });
+
+  assert.strictEqual(response.status, 400);
+  assert.ok(response.data.error);
+});
