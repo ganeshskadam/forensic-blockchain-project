@@ -90,11 +90,13 @@ describe("EvidenceRegistration", function () {
       85
     );
 
-    const count = await evidenceContract.getTotalEvidenceCount();
+    const count =
+      await evidenceContract.getTotalEvidenceCount();
 
     expect(count).to.equal(2n);
   });
-   it("should register a custody event", async function () {
+
+  it("should register a custody event", async function () {
     await evidenceContract.registerEvidence(
       "EV006",
       "hash006",
@@ -140,9 +142,11 @@ describe("EvidenceRegistration", function () {
       await evidenceContract.getCustodyEvent("EV007", 0);
 
     expect(event.action).to.equal("transferred");
+
     expect(event.performedBy).to.equal(
       (await ethers.getSigners())[0].address
     );
+
     expect(event.eventHash).to.equal(eventHash);
   });
 
@@ -194,4 +198,244 @@ describe("EvidenceRegistration", function () {
     ).to.be.revertedWith("Evidence not found");
   });
 
+  it("should set deployer as owner", async function () {
+    const [owner] = await ethers.getSigners();
+
+    expect(
+      await evidenceContract.owner()
+    ).to.equal(owner.address);
+  });
+
+  it("should authorize deployer by default", async function () {
+    const [owner] = await ethers.getSigners();
+
+    expect(
+      await evidenceContract.authorizedWriters(
+        owner.address
+      )
+    ).to.equal(true);
+  });
+
+  it("should reject unauthorized evidence registration", async function () {
+    const [, unauthorizedUser] =
+      await ethers.getSigners();
+
+    const unauthorizedContract =
+      evidenceContract.connect(
+        unauthorizedUser
+      );
+
+    await expect(
+      unauthorizedContract.registerEvidence(
+        "AUTH-TEST-001",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pending",
+        0
+      )
+    ).to.be.revertedWith(
+      "Not authorized to write"
+    );
+  });
+
+  it("should reject unauthorized custody registration", async function () {
+    const [, unauthorizedUser] =
+      await ethers.getSigners();
+
+    const unauthorizedContract =
+      evidenceContract.connect(
+        unauthorizedUser
+      );
+
+    const eventHash =
+      ethers.keccak256(
+        ethers.toUtf8Bytes(
+          "unauthorized custody event"
+        )
+      );
+
+    await expect(
+      unauthorizedContract.registerCustodyEvent(
+        "UNKNOWN",
+        "examined",
+        eventHash
+      )
+    ).to.be.revertedWith(
+      "Not authorized to write"
+    );
+  });
+
+  it("should allow owner to authorize a writer", async function () {
+    const [owner, writer] =
+      await ethers.getSigners();
+
+    await evidenceContract
+      .connect(owner)
+      .authorizeWriter(writer.address);
+
+    expect(
+      await evidenceContract.authorizedWriters(
+        writer.address
+      )
+    ).to.equal(true);
+  });
+
+  it("should allow authorized writer to register evidence", async function () {
+    const [owner, writer] =
+      await ethers.getSigners();
+
+    await evidenceContract
+      .connect(owner)
+      .authorizeWriter(writer.address);
+
+    await expect(
+      evidenceContract
+        .connect(writer)
+        .registerEvidence(
+          "AUTH-TEST-002",
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "pending",
+          0
+        )
+    ).to.not.be.revert(ethers);
+  });
+
+  it("should allow authorized writer to register custody event", async function () {
+    const [owner, writer] =
+      await ethers.getSigners();
+
+    await evidenceContract
+      .connect(owner)
+      .authorizeWriter(writer.address);
+
+    await evidenceContract
+      .connect(writer)
+      .registerEvidence(
+        "AUTH-TEST-003",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "pending",
+        0
+      );
+
+    const eventHash =
+      ethers.keccak256(
+        ethers.toUtf8Bytes(
+          "AUTH-TEST-003:examined"
+        )
+      );
+
+    await expect(
+      evidenceContract
+        .connect(writer)
+        .registerCustodyEvent(
+          "AUTH-TEST-003",
+          "examined",
+          eventHash
+        )
+    ).to.not.be.revert(ethers);
+  });
+
+  it("should allow owner to revoke a writer", async function () {
+    const [owner, writer] =
+      await ethers.getSigners();
+
+    await evidenceContract
+      .connect(owner)
+      .authorizeWriter(writer.address);
+
+    expect(
+      await evidenceContract.authorizedWriters(
+        writer.address
+      )
+    ).to.equal(true);
+
+    await evidenceContract
+      .connect(owner)
+      .revokeWriter(writer.address);
+
+    expect(
+      await evidenceContract.authorizedWriters(
+        writer.address
+      )
+    ).to.equal(false);
+  });
+
+  it("should reject revoked writer from registering evidence", async function () {
+    const [owner, writer] =
+      await ethers.getSigners();
+
+    await evidenceContract
+      .connect(owner)
+      .authorizeWriter(writer.address);
+
+    await evidenceContract
+      .connect(owner)
+      .revokeWriter(writer.address);
+
+    await expect(
+      evidenceContract
+        .connect(writer)
+        .registerEvidence(
+          "AUTH-TEST-004",
+          "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "pending",
+          0
+        )
+    ).to.be.revertedWith(
+      "Not authorized to write"
+    );
+  });
+
+  it("should reject non-owner from authorizing a writer", async function () {
+    const [, nonOwner, writer] =
+      await ethers.getSigners();
+
+    await expect(
+      evidenceContract
+        .connect(nonOwner)
+        .authorizeWriter(writer.address)
+    ).to.be.revertedWith(
+      "Only owner can perform this action"
+    );
+  });
+
+  it("should reject non-owner from revoking a writer", async function () {
+    const [, nonOwner, writer] =
+      await ethers.getSigners();
+
+    await expect(
+      evidenceContract
+        .connect(nonOwner)
+        .revokeWriter(writer.address)
+    ).to.be.revertedWith(
+      "Only owner can perform this action"
+    );
+  });
+
+  it("should reject zero address as writer", async function () {
+    const [owner] =
+      await ethers.getSigners();
+
+    await expect(
+      evidenceContract
+        .connect(owner)
+        .authorizeWriter(
+          ethers.ZeroAddress
+        )
+    ).to.be.revertedWith(
+      "Invalid writer address"
+    );
+  });
+
+  it("should prevent owner from revoking itself", async function () {
+    const [owner] =
+      await ethers.getSigners();
+
+    await expect(
+      evidenceContract
+        .connect(owner)
+        .revokeWriter(owner.address)
+    ).to.be.revertedWith(
+      "Owner cannot be revoked"
+    );
+  });
 });

@@ -20,6 +20,81 @@ contract EvidenceRegistration {
         bytes32 eventHash;
     }
 
+    // =========================
+    // Authorization
+    // =========================
+
+    address public owner;
+
+    mapping(address => bool) public authorizedWriters;
+
+    event WriterAuthorized(
+        address indexed writer,
+        address indexed authorizedBy
+    );
+
+    event WriterRevoked(
+        address indexed writer,
+        address indexed revokedBy
+    );
+
+    modifier onlyOwner() {
+        require(
+            msg.sender == owner,
+            "Only owner can perform this action"
+        );
+        _;
+    }
+
+    modifier onlyAuthorized() {
+        require(
+            authorizedWriters[msg.sender],
+            "Not authorized to write"
+        );
+        _;
+    }
+
+    constructor() {
+        owner = msg.sender;
+        authorizedWriters[msg.sender] = true;
+    }
+
+    function authorizeWriter(
+        address _writer
+    ) external onlyOwner {
+        require(
+            _writer != address(0),
+            "Invalid writer address"
+        );
+
+        authorizedWriters[_writer] = true;
+
+        emit WriterAuthorized(
+            _writer,
+            msg.sender
+        );
+    }
+
+    function revokeWriter(
+        address _writer
+    ) external onlyOwner {
+        require(
+            _writer != owner,
+            "Owner cannot be revoked"
+        );
+
+        authorizedWriters[_writer] = false;
+
+        emit WriterRevoked(
+            _writer,
+            msg.sender
+        );
+    }
+
+    // =========================
+    // Evidence storage
+    // =========================
+
     mapping(string => Evidence) private evidenceRecords;
     mapping(string => CustodyEvent[]) private custodyEvents;
 
@@ -42,12 +117,16 @@ contract EvidenceRegistration {
         bytes32 eventHash
     );
 
+    // =========================
+    // Evidence registration
+    // =========================
+
     function registerEvidence(
         string memory _evidenceId,
         string memory _sha256Hash,
         string memory _aiResult,
         uint256 _aiConfidence
-    ) public {
+    ) public onlyAuthorized {
         require(
             !evidenceRecords[_evidenceId].exists,
             "Evidence already registered"
@@ -75,7 +154,13 @@ contract EvidenceRegistration {
         );
     }
 
-    function getEvidence(string memory _evidenceId) public view returns (
+    // =========================
+    // Evidence verification
+    // =========================
+
+    function getEvidence(
+        string memory _evidenceId
+    ) public view returns (
         string memory sha256Hash,
         string memory aiResult,
         uint256 aiConfidence,
@@ -87,7 +172,8 @@ contract EvidenceRegistration {
             "Evidence not found"
         );
 
-        Evidence memory e = evidenceRecords[_evidenceId];
+        Evidence memory e =
+            evidenceRecords[_evidenceId];
 
         return (
             e.sha256Hash,
@@ -107,16 +193,26 @@ contract EvidenceRegistration {
             "Evidence not found"
         );
 
-        return keccak256(bytes(evidenceRecords[_evidenceId].sha256Hash))
-            == keccak256(bytes(_currentHash));
+        return
+            keccak256(
+                bytes(
+                    evidenceRecords[_evidenceId].sha256Hash
+                )
+            ) ==
+            keccak256(
+                bytes(_currentHash)
+            );
     }
 
-    // Register a chain-of-custody event
+    // =========================
+    // Chain of custody
+    // =========================
+
     function registerCustodyEvent(
         string memory _evidenceId,
         string memory _action,
         bytes32 _eventHash
-    ) public {
+    ) public onlyAuthorized {
         require(
             evidenceRecords[_evidenceId].exists,
             "Evidence not found"
@@ -140,7 +236,6 @@ contract EvidenceRegistration {
         );
     }
 
-    // Get number of custody events
     function getCustodyEventCount(
         string memory _evidenceId
     ) public view returns (uint256) {
@@ -152,7 +247,6 @@ contract EvidenceRegistration {
         return custodyEvents[_evidenceId].length;
     }
 
-    // Get a custody event
     function getCustodyEvent(
         string memory _evidenceId,
         uint256 _index
@@ -183,7 +277,11 @@ contract EvidenceRegistration {
         );
     }
 
-    function getTotalEvidenceCount() public view returns (uint256) {
+    function getTotalEvidenceCount()
+        public
+        view
+        returns (uint256)
+    {
         return evidenceIds.length;
     }
 }
