@@ -43,6 +43,31 @@ router.get(
   evidenceController.getAllEvidence
 );
 
+// Master audit console - admin only
+router.get(
+  "/audit/all",
+  verifyToken,
+  requireRole("admin"),
+  evidenceController.getMasterAudit
+);
+
+// Generate password-protected audit report - admin only
+router.post(
+  "/:id/audit-report",
+  verifyToken,
+  requireRole("admin"),
+  evidenceController.downloadEvidenceAuditReport
+);
+
+// Evidence audit trail - investigator or admin
+router.get(
+  "/:id/audit",
+  verifyToken,
+  requireRole("investigator", "admin"),
+  requireCaseAccess,
+  evidenceController.getEvidenceAudit
+);
+
 // View evidence - investigator or admin
 router.get(
   "/:id",

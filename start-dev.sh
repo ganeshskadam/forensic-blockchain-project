@@ -67,10 +67,23 @@ cd "$BACKEND_DIR"
 node src/test-blockchain.js
 
 # --------------------------------------------------
-# 4. Start backend
+# 4. Synchronize PostgreSQL evidence to blockchain
 # --------------------------------------------------
 
 echo ""
-echo "[4/4] Starting backend..."
+echo "[4/4] Synchronizing evidence with blockchain..."
+
+cd "$PROJECT_ROOT"
+
+node backend/src/scripts/syncBlockchain.js
+
+# --------------------------------------------------
+# 5. Start backend
+# --------------------------------------------------
+
+echo ""
+echo "[5/5] Starting backend..."
+
+cd "$BACKEND_DIR"
 
 node src/index.js

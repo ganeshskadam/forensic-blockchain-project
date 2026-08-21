@@ -1,7 +1,10 @@
 const { ethers } = require("ethers");
 const fs = require("fs");
 const path = require("path");
-require("dotenv").config();
+
+require("dotenv").config({
+  path: path.join(__dirname, "../.env")
+});
 
 const RPC_URL = process.env.BLOCKCHAIN_RPC_URL;
 const CONTRACT_ADDRESS = process.env.CONTRACT_ADDRESS;

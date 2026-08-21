@@ -2,7 +2,17 @@ const pool = require("../db");
 const { contract } = require("../blockchain");
 const path = require("path");
 const fs = require("fs");
+const archiver = require("archiver");
+const zipEncrypted = require("archiver-zip-encrypted");
+
+archiver.registerFormat(
+  "zip-encrypted",
+  zipEncrypted
+);
 const calculateSHA256 = require("../utils/hashFile");
+const {
+  analyzeEvidence
+} = require("../services/forensicAIService");
 
 // ============================================================
 // Upload real evidence file
@@ -154,6 +164,31 @@ exports.uploadEvidence = async (req, res) => {
         process.env.CONTRACT_ADDRESS
       ]
     );
+
+    // Run forensic AI analysis
+    let aiAnalysis = null;
+
+    try {
+      console.log(
+        `Starting forensic AI analysis for ${evidence_id}...`
+      );
+
+      aiAnalysis = await analyzeEvidence(
+        evidence_id,
+	path.resolve(req.file.path)
+      );
+
+      console.log(
+        `Forensic AI analysis completed for ${evidence_id}`
+      );
+
+    } catch (aiError) {
+      // AI failure must not invalidate the evidence upload.
+      console.error(
+        "Forensic AI analysis failed:",
+        aiError.message
+      );
+    }
 
     // Return complete result
     res.status(201).json({
@@ -524,18 +559,23 @@ exports.verifyEvidence = async (
     // Validate storage path
     // ========================================================
 
-    const evidenceDirectory =
-      path.resolve(
-        process.cwd(),
-        "uploads/evidence"
-      );
+const evidenceDirectory =
+  path.resolve(
+    __dirname,
+    "../../uploads/evidence"
+  );
 
-    const filePath =
-      path.resolve(
-        process.cwd(),
-        evidenceRecord.storage_path
-      );
+const storedPath =
+  evidenceRecord.storage_path;
 
+const filePath =
+  path.isAbsolute(storedPath)
+    ? path.resolve(storedPath)
+    : path.resolve(
+        __dirname,
+        "../../",
+        storedPath
+      );
     // Prevent path traversal outside
     // the evidence directory.
     if (
@@ -596,20 +636,21 @@ exports.verifyEvidence = async (
     // Record verification attempt
     // ========================================================
 
-    await pool.query(
-      `INSERT INTO access_logs
-       (evidence_id, accessed_by, action, ip_address)
-       VALUES ($1, $2, $3, $4)`,
-      [
-        id,
-        req.user
-          ? req.user.user_id
-          : null,
-        "verify",
-        req.ip
-      ]
-    );
-
+await pool.query(
+  `INSERT INTO access_logs
+   (evidence_id, accessed_by, action, ip_address)
+   VALUES ($1, $2, $3, $4)`,
+  [
+    id,
+    req.user
+      ? req.user.user_id
+      : null,
+    matches
+      ? "verify:authentic"
+      : "verify:tampered",
+    req.ip
+  ]
+);
     // ========================================================
     // Return verification result
     // ========================================================
@@ -648,3 +689,478 @@ exports.verifyEvidence = async (
     });
   }
 };
+// ============================================================
+// Evidence audit trail
+// ============================================================
+
+exports.getEvidenceAudit = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(
+      `
+      SELECT
+        l.log_id,
+        l.evidence_id,
+        l.action,
+        l.ip_address,
+        l.accessed_at,
+        u.full_name,
+        u.email,
+        u.role
+      FROM access_logs l
+      LEFT JOIN users u
+        ON u.user_id = l.accessed_by
+      WHERE l.evidence_id = $1
+      ORDER BY l.accessed_at DESC
+      `,
+      [id]
+    );
+
+    res.json({
+      evidence_id: id,
+      audit_trail: result.rows,
+    });
+  } catch (err) {
+    console.error("Evidence audit error:", err);
+
+    res.status(500).json({
+      error: "Unable to load evidence audit trail",
+    });
+  }
+
+
+};
+// ============================================================
+// MASTER AUDIT TRAIL
+// Admin-only complete evidence audit
+// ============================================================
+
+exports.getMasterAudit = async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        l.log_id,
+        l.evidence_id,
+        u.full_name,
+        u.email,
+        u.role,
+        l.action,
+        l.ip_address,
+        l.accessed_at
+      FROM access_logs l
+      LEFT JOIN users u
+        ON u.user_id = l.accessed_by
+      ORDER BY l.accessed_at DESC
+    `);
+
+    res.json({
+      total: result.rows.length,
+      audit_trail: result.rows
+    });
+
+  } catch (err) {
+    console.error(
+      "Master audit error:",
+      err
+    );
+
+    res.status(500).json({
+      error: "Unable to load master audit trail"
+    });
+  }
+};
+
+// ========================================================
+// Export complete audit data for one evidence item
+// ========================================================
+
+exports.getEvidenceAuditReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    
+const evidenceResult = await pool.query(
+  `
+    SELECT
+      evidence_id,
+      file_name,
+      sha256_hash,
+      uploaded_at
+    FROM evidence
+    WHERE evidence_id = $1
+    LIMIT 1
+  `,
+  [id]
+);
+
+    if (evidenceResult.rows.length === 0) {
+      return res.status(404).json({
+        error: "Evidence not found"
+      });
+    }
+
+    const evidence = evidenceResult.rows[0];
+
+    const auditResult = await pool.query(
+      `
+      SELECT
+        l.log_id,
+        l.evidence_id,
+        l.action,
+        l.ip_address,
+        l.accessed_at,
+        u.full_name,
+        u.email
+      FROM access_logs l
+      LEFT JOIN users u
+        ON u.user_id = l.accessed_by
+      WHERE l.evidence_id = $1
+      ORDER BY l.accessed_at ASC
+      `,
+      [id]
+    );
+
+res.json({
+  evidence: {
+    evidence_id: evidence.evidence_id,
+    filename: evidence.file_name,
+    sha256: evidence.sha256_hash,
+    uploaded_at: evidence.uploaded_at
+  },
+  audit_trail: auditResult.rows
+});
+
+  } catch (err) {
+    console.error(
+      "Evidence audit report error:",
+      err
+    );
+
+    res.status(500).json({
+      error: err.message
+    });
+  }
+};
+
+
+// ============================================================
+// Generate password-protected forensic audit report
+// ============================================================
+
+exports.downloadEvidenceAuditReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { password } = req.body;
+
+    // --------------------------------------------------------
+    // Validate password
+    // --------------------------------------------------------
+
+    if (!password || password.length < 6) {
+      return res.status(400).json({
+        error:
+          "Report password must contain at least 6 characters"
+      });
+    }
+
+    // --------------------------------------------------------
+    // Get evidence
+    // --------------------------------------------------------
+
+
+const evidenceResult = await pool.query(
+  `
+    SELECT
+      evidence_id,
+      file_name,
+      storage_path,
+      sha256_hash,
+      uploaded_at
+    FROM evidence
+    WHERE evidence_id = $1
+    LIMIT 1
+  `,
+  [id]
+);
+
+    if (evidenceResult.rows.length === 0) {
+      return res.status(404).json({
+        error: "Evidence not found"
+      });
+    }
+
+    const evidence =
+      evidenceResult.rows[0];
+
+    // --------------------------------------------------------
+    // Get complete audit history
+    // --------------------------------------------------------
+
+    const auditResult = await pool.query(
+      `
+      SELECT
+        l.log_id,
+        l.evidence_id,
+        l.action,
+        l.ip_address,
+        l.accessed_at,
+        u.full_name,
+        u.email
+      FROM access_logs l
+      LEFT JOIN users u
+        ON u.user_id = l.accessed_by
+      WHERE l.evidence_id = $1
+      ORDER BY l.accessed_at ASC
+      `,
+      [id]
+    );
+
+    // --------------------------------------------------------
+    // Create temporary report directory
+    // --------------------------------------------------------
+
+    const reportDirectory =
+      path.resolve(
+        __dirname,
+        "../../tmp/audit-reports"
+      );
+
+    if (!fs.existsSync(reportDirectory)) {
+      fs.mkdirSync(
+        reportDirectory,
+        { recursive: true }
+      );
+    }
+
+    const safeId =
+      id.replace(/[^a-zA-Z0-9_-]/g, "_");
+
+    const reportPath =
+      path.join(
+        reportDirectory,
+        `forensic-audit-${safeId}-${Date.now()}.zip`
+      );
+
+    // --------------------------------------------------------
+    // Create password-protected ZIP
+    // --------------------------------------------------------
+
+    const output =
+      fs.createWriteStream(reportPath);
+
+    const archive =
+      archiver.create("zip-encrypted", {
+        zlib: {
+          level: 9
+        },
+        encryptionMethod: "aes256",
+        password
+      });
+
+    archive.on("error", (err) => {
+      console.error(
+        "Audit archive error:",
+        err
+      );
+    });
+
+    const reportLines = [];
+
+    reportLines.push(
+      "FORENSIC AUDIT REPORT"
+    );
+
+    reportLines.push(
+      "====================="
+    );
+
+    reportLines.push("");
+
+    reportLines.push(
+      `Evidence ID: ${evidence.evidence_id}`
+    );
+
+
+reportLines.push(
+  `File: ${evidence.file_name || "Unknown"}`
+);
+
+reportLines.push(
+  `SHA-256: ${evidence.sha256_hash || "Unknown"}`
+);
+
+reportLines.push(
+  `Uploaded: ${evidence.uploaded_at || "Unknown"}`
+);
+
+    reportLines.push("");
+
+    reportLines.push(
+      "COMPLETE AUDIT TRAIL"
+    );
+
+    reportLines.push(
+      "===================="
+    );
+
+    reportLines.push("");
+
+    for (
+      const entry of auditResult.rows
+    ) {
+
+      reportLines.push(
+        `Audit #${entry.log_id}`
+      );
+
+      reportLines.push(
+        `Evidence: ${entry.evidence_id}`
+      );
+
+      reportLines.push(
+        `Action: ${entry.action}`
+      );
+
+      reportLines.push(
+        `User: ${
+          entry.full_name || "Unknown"
+        }`
+      );
+
+      reportLines.push(
+        `Email: ${
+          entry.email || "Unknown"
+        }`
+      );
+
+      reportLines.push(
+        `IP Address: ${
+          entry.ip_address || "Unknown"
+        }`
+      );
+
+      reportLines.push(
+        `Timestamp: ${
+          new Date(
+            entry.accessed_at
+          ).toISOString()
+        }`
+      );
+
+      reportLines.push(
+        "--------------------------------"
+      );
+    }
+
+    // --------------------------------------------------------
+    // Add report to encrypted archive
+    // --------------------------------------------------------
+
+    archive.pipe(output);
+
+    archive.append(
+      reportLines.join("\n"),
+      {
+        name:
+          `forensic-audit-${safeId}.txt`
+      }
+    );
+
+    await archive.finalize();
+
+    // --------------------------------------------------------
+    // Wait until ZIP is completely written
+    // --------------------------------------------------------
+
+    await new Promise(
+      (resolve, reject) => {
+
+        output.on(
+          "close",
+          resolve
+        );
+
+        output.on(
+          "error",
+          reject
+        );
+      }
+    );
+
+    // --------------------------------------------------------
+    // Record DOWNLOAD event
+    // --------------------------------------------------------
+
+    await pool.query(
+      `
+      INSERT INTO access_logs
+      (
+        evidence_id,
+        accessed_by,
+        action,
+        ip_address
+      )
+      VALUES ($1, $2, $3, $4)
+      `,
+      [
+        id,
+        req.user
+          ? req.user.user_id
+          : null,
+        "audit_report_download",
+        req.ip
+      ]
+    );
+
+    // --------------------------------------------------------
+    // Send encrypted report
+    // --------------------------------------------------------
+
+    res.download(
+      reportPath,
+      `forensic-audit-${safeId}.zip`,
+      async (err) => {
+
+        if (err) {
+          console.error(
+            "Audit report download error:",
+            err
+          );
+        }
+
+        // Remove temporary ZIP
+        try {
+          if (
+            fs.existsSync(
+              reportPath
+            )
+          ) {
+            fs.unlinkSync(
+              reportPath
+            );
+          }
+        } catch (cleanupError) {
+          console.error(
+            "Report cleanup error:",
+            cleanupError
+          );
+        }
+      }
+    );
+
+  } catch (err) {
+
+    console.error(
+      "Protected audit report error:",
+      err
+    );
+
+    res.status(500).json({
+      error:
+        "Unable to generate protected audit report"
+    });
+  }
+};
+
+

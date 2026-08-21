@@ -4,6 +4,66 @@ const fs = require("fs");
 const crypto = require("crypto");
 const pool = require("../src/db");
 const { contract } = require("../src/blockchain");
+const path = require("path");
+
+async function cleanupEvidence(evidenceId) {
+  try {
+    const result = await pool.query(
+      `SELECT storage_path
+       FROM evidence
+       WHERE evidence_id = $1`,
+      [evidenceId]
+    );
+
+    if (result.rows.length > 0) {
+      const storagePath = result.rows[0].storage_path;
+
+      // Delete related records first because of foreign keys
+      await pool.query(
+        `DELETE FROM ai_analysis WHERE evidence_id = $1`,
+        [evidenceId]
+      );
+
+      await pool.query(
+        `DELETE FROM custody_history WHERE evidence_id = $1`,
+        [evidenceId]
+      );
+
+      await pool.query(
+        `DELETE FROM access_logs WHERE evidence_id = $1`,
+        [evidenceId]
+      );
+
+      await pool.query(
+        `DELETE FROM evidence WHERE evidence_id = $1`,
+        [evidenceId]
+      );
+
+      // Remove uploaded test file
+      if (storagePath) {
+        const fullPath = path.resolve(
+          __dirname,
+          "..",
+          storagePath
+        );
+
+        try {
+          if (fs.existsSync(fullPath)) {
+            fs.unlinkSync(fullPath);
+          }
+        } catch (fileError) {
+          console.warn(
+            `Could not remove test file: ${fileError.message}`
+          );
+        }
+      }
+    }
+  } catch (error) {
+    console.warn(
+      `Cleanup failed for ${evidenceId}: ${error.message}`
+    );
+  }
+}
 
 const BASE_URL = "http://localhost:5000";
 
@@ -427,6 +487,7 @@ test("Investigator cannot generate report for unassigned evidence", async () => 
 
   assert.strictEqual(result.status, 403);
 });
+
 test("Investigator can upload evidence to assigned case", async () => {
   const loginResult = await login(
     "investigator@test.com",
@@ -435,6 +496,8 @@ test("Investigator can upload evidence to assigned case", async () => {
 
   const token = loginResult.data.token;
 
+  const evidenceId = `TEST-AUTH-${Date.now()}`;
+
   const filePath = "/tmp/security-authorized-upload.txt";
 
   fs.writeFileSync(
@@ -442,39 +505,54 @@ test("Investigator can upload evidence to assigned case", async () => {
     "Security test authorized upload"
   );
 
-  const form = new FormData();
+  try {
+    const form = new FormData();
 
-  form.append(
-    "evidence_id",
-    `TEST-AUTH-${Date.now()}`
-  );
+    form.append(
+      "evidence_id",
+      evidenceId
+    );
 
-  form.append("case_id", "2");
-  form.append("ai_result", "pending");
-  form.append("ai_confidence", "0");
+    form.append("case_id", "2");
+    form.append("ai_result", "pending");
+    form.append("ai_confidence", "0");
 
-  form.append(
-    "evidence",
-    new Blob([
-      fs.readFileSync(filePath)
-    ]),
-    "security-authorized-upload.txt"
-  );
+    form.append(
+      "evidence",
+      new Blob([
+        fs.readFileSync(filePath)
+      ]),
+      "security-authorized-upload.txt"
+    );
 
-  const result = await request(
-    "/api/evidence/upload",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`
-      },
-      body: form
-    }
-  );
+    const result = await request(
+      "/api/evidence/upload",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`
+        },
+        body: form
+      }
+    );
 
-  assert.strictEqual(result.status, 201);
+    assert.strictEqual(
+      result.status,
+      201
+    );
+
+  } finally {
+    // Remove temporary evidence created by this test
+    await cleanupEvidence(evidenceId);
+
+    // Remove local temporary file
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    } catch {}
+  }
 });
-
 
 test("Investigator cannot upload evidence to unassigned case", async () => {
   const loginResult = await login(
@@ -1488,50 +1566,56 @@ test("Investigator cannot spoof uploaded_by when creating evidence", async () =>
 
   const token = loginResult.data.token;
 
-  const fakeUserId = 3;
+  const evidenceId =
+    `TEST-SPOOF-${Date.now()}`;
 
-  const result = await request(
-    "/api/evidence",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        evidence_id: `TEST-SPOOF-${Date.now()}`,
-        case_id: 2,
-        file_name: "test.txt",
-        file_type: "text/plain",
-        file_size_bytes: 10,
-        sha256_hash:
-          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        storage_path: "uploads/test.txt",
-        uploaded_by: fakeUserId
-      })
+  try {
+    const result = await request(
+      "/api/evidence",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          evidence_id: evidenceId,
+          case_id: 2,
+          file_name: "test.txt",
+          file_type: "text/plain",
+          file_size_bytes: 10,
+          sha256_hash:
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          storage_path: "uploads/test.txt",
+          uploaded_by: 3
+        })
+      }
+    );
+
+    /*
+     * Case 2 is assigned to the investigator.
+     * The controller must use req.user.user_id
+     * instead of uploaded_by supplied by the client.
+     */
+
+    if (result.status === 201) {
+      assert.strictEqual(
+        result.data.database.uploaded_by,
+        2
+      );
+    } else {
+      assert.notStrictEqual(
+        result.status,
+        403
+      );
     }
-  );
 
-  /*
-   * Case 2 is assigned to the investigator, so the request
-   * reaches createEvidence. The controller must use req.user.user_id
-   * instead of the uploaded_by value supplied by the client.
-   *
-   * Blockchain/database creation may succeed, so verify the
-   * resulting database record if the API returns 201.
-   */
-  if (result.status === 201) {
-    assert.strictEqual(
-      result.data.database.uploaded_by,
-      2
-    );
-  } else {
-    assert.notStrictEqual(
-      result.status,
-      403
-    );
+  } finally {
+    // Always remove temporary TEST-SPOOF evidence
+    await cleanupEvidence(evidenceId);
   }
 });
+
 test("Investigator cannot create evidence with invalid SHA-256 hash", async () => {
   const loginResult = await login(
     "investigator@test.com",
