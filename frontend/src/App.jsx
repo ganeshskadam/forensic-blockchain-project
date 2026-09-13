@@ -522,6 +522,7 @@ function EvidencePage() {
   const [selected, setSelected] = useState(null);
   const [verifyResult, setVerifyResult] = useState(null);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const [selectedEvidenceId, setSelectedEvidenceId] = useState(null);
   const [cases, setCases] = useState([]);
   const [showUpload, setShowUpload] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -625,7 +626,7 @@ async function handleVerify(id) {
     const response = await verifyEvidence(id);
 
     setVerifyResult(response.data);
-    setSelected(id);
+    setSelectedEvidenceId(id);
     setShowVerifyModal(true);
 
   } catch (err) {
@@ -640,7 +641,7 @@ async function handleVerify(id) {
       status: message,
     });
 
-    setSelected(id);
+    setSelectedEvidenceId(id);
     setShowVerifyModal(true);
   }
 }
@@ -748,10 +749,13 @@ async function handleVerify(id) {
           <div className="evidence-grid">
 
             {evidence.map(item => (
-              <div
-                className="evidence-card"
-                key={item.evidence_id}
-              >
+
+		<div
+		  className="evidence-card"
+		  key={item.evidence_id}
+		  onClick={() => setSelected(item)}
+		  style={{ cursor: "pointer" }}
+		>
 
                 <div className="evidence-top">
 
@@ -790,29 +794,112 @@ async function handleVerify(id) {
                   </code>
                 </div>
 
-                <div className="ai-box">
-                  <Brain size={15} />
+<div className="ai-box">
+  <Brain size={18} />
 
-                  <div>
-                    <span>AI ANALYSIS</span>
-                    <strong>
-                      {item.ai_result ||
-                        "PENDING"}
-                    </strong>
-                  </div>
-                </div>
+  <div className="ai-content">
+    <span className="ai-label">
+      AI FORENSIC ANALYSIS
+    </span>
 
-                <button
-                  className="outline-button full"
-                  onClick={() =>
-                    handleVerify(
-                      item.evidence_id
-                    )
-                  }
-                >
-                  <ShieldCheck size={15} />
-                  VERIFY INTEGRITY
-                </button>
+    <strong className="ai-result">
+      {item.ai_result || "PENDING"}
+    </strong>
+
+    {item.ai_confidence !== null &&
+      item.ai_confidence !== undefined && (
+        <div className="ai-confidence">
+          CONFIDENCE
+          <strong>
+            {Number(item.ai_confidence).toFixed(0)}%
+          </strong>
+        </div>
+      )}
+
+    {item.ai_details && (
+      <div className="ai-details">
+
+        <div className="ai-detail-item">
+          <span>RISK LEVEL</span>
+          <strong>
+            {item.ai_details.risk_level || "UNKNOWN"}
+          </strong>
+        </div>
+
+        <div className="ai-detail-item">
+          <span>RISK SCORE</span>
+          <strong>
+            {item.ai_details.risk_score ?? "N/A"}
+          </strong>
+        </div>
+
+        {item.ai_model && (
+          <div className="ai-detail-item ai-model">
+            <span>MODEL</span>
+            <strong>
+              {item.ai_model}
+            </strong>
+          </div>
+        )}
+
+      </div>
+    )}
+
+    {item.ai_details?.forensic_analysis?.forensic_signals?.length > 0 && (
+      <div className="ai-signals">
+        <span>FORENSIC SIGNALS</span>
+
+        {item.ai_details.forensic_analysis.forensic_signals.map(
+          (signal, index) => (
+            <div key={index}>
+              ✓ {signal}
+            </div>
+          )
+        )}
+      </div>
+    )}
+
+    {item.ai_details?.reasons?.length > 0 && (
+      <div className="ai-reasons">
+        <span>ASSESSMENT REASONS</span>
+
+        {item.ai_details.reasons.map(
+          (reason, index) => (
+            <div key={index}>
+              • {reason}
+            </div>
+          )
+        )}
+      </div>
+    )}
+
+    {item.ai_details?.limitations?.length > 0 && (
+      <div className="ai-limitations">
+        <span>LIMITATIONS</span>
+
+        {item.ai_details.limitations.map(
+          (limitation, index) => (
+            <div key={index}>
+              {limitation}
+            </div>
+          )
+        )}
+      </div>
+    )}
+
+  </div>
+</div>
+
+<button
+  className="outline-button full"
+  onClick={(event) => {
+    event.stopPropagation();
+    handleVerify(item.evidence_id);
+  }}
+>
+  <ShieldCheck size={15} />
+  VERIFY INTEGRITY
+</button>
 
               </div>
             ))}
@@ -990,6 +1077,127 @@ async function handleVerify(id) {
     </div>
   </div>
 )}
+{selected && !showVerifyModal && (
+  <div
+    className="verification-modal-overlay"
+    onClick={() => setSelected(null)}
+  >
+    <div
+      className="verification-modal success"
+      onClick={(event) => event.stopPropagation()}
+    >
+
+      <div className="verification-modal-icon">
+        <FileSearch size={32} />
+      </div>
+
+      <div className="verification-modal-content">
+
+        <span className="verification-modal-eyebrow">
+          EVIDENCE DETAILS
+        </span>
+
+        <h2>
+          {selected.evidence_id}
+        </h2>
+
+        <p>
+          {selected.file_name}
+        </p>
+
+        <div className="verification-modal-status">
+          <span>CASE</span>
+          <strong>
+            {selected.case_id}
+          </strong>
+        </div>
+
+        <div className="verification-modal-status">
+          <span>FILE SIZE</span>
+          <strong>
+            {formatBytes(selected.file_size_bytes)}
+          </strong>
+        </div>
+
+        <div className="verification-modal-status">
+          <span>SHA-256</span>
+          <strong className="mono">
+            {selected.sha256_hash}
+          </strong>
+        </div>
+
+        <div className="verification-modal-status">
+          <span>AI RESULT</span>
+          <strong>
+            {selected.ai_result || "PENDING"}
+          </strong>
+        </div>
+
+        {selected.ai_confidence !== null &&
+          selected.ai_confidence !== undefined && (
+            <div className="verification-modal-status">
+              <span>AI CONFIDENCE</span>
+              <strong>
+                {Number(selected.ai_confidence).toFixed(0)}%
+              </strong>
+            </div>
+          )}
+
+        {selected.ai_details && (
+          <>
+            <div className="verification-modal-status">
+              <span>RISK LEVEL</span>
+              <strong>
+                {selected.ai_details.risk_level || "UNKNOWN"}
+              </strong>
+            </div>
+
+            <div className="verification-modal-status">
+              <span>RISK SCORE</span>
+              <strong>
+                {selected.ai_details.risk_score ?? "N/A"}
+              </strong>
+            </div>
+          </>
+        )}
+
+        {selected.ai_model && (
+          <div className="verification-modal-status">
+            <span>MODEL</span>
+            <strong>
+              {selected.ai_model}
+            </strong>
+          </div>
+        )}
+
+        <div className="modal-actions">
+
+          <button
+            className="ghost-button"
+            onClick={() => setSelected(null)}
+          >
+            CLOSE
+          </button>
+
+          <button
+            className="primary-button"
+		onClick={() => {
+		  const evidenceId = selected.evidence_id;
+		  setSelected(null);
+ 		  handleVerify(evidenceId);
+   	  }}
+          >
+            <ShieldCheck size={15} />
+            VERIFY INTEGRITY
+          </button>
+
+        </div>
+
+      </div>
+    </div>
+  </div>
+)}
+
 
     </PageShell>
   );

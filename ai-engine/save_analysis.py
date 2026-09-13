@@ -1,4 +1,5 @@
 from database import get_connection
+import json
 
 
 def save_analysis(
@@ -24,19 +25,37 @@ def save_analysis(
             RETURNING analysis_id, analyzed_at
         """
 
-        import json
+        synthetic_screening = assessment.get(
+            "synthetic_screening",
+            {}
+        )
 
         analysis_details = json.dumps({
+            "overall_result": assessment.get(
+                "overall_result",
+                assessment.get("result", "PENDING")
+            ),
+            "integrity_result": assessment.get(
+                "result",
+                "PENDING"
+            ),
+            "integrity_confidence": assessment.get(
+                "confidence",
+                0
+            ),
             "risk_score": assessment.get(
-                "risk_score"
+                "risk_score",
+                0
             ),
             "risk_level": assessment.get(
-                "risk_level"
+                "risk_level",
+                "LOW"
             ),
             "reasons": assessment.get(
                 "reasons",
                 []
             ),
+            "synthetic_screening": synthetic_screening,
             "limitations": assessment.get(
                 "limitations",
                 []
@@ -44,19 +63,23 @@ def save_analysis(
             "forensic_analysis": forensic_details
         })
 
+        confidence_score = synthetic_screening.get(
+            "confidence",
+            assessment.get("confidence", 0)
+        )
+
+        ai_result = assessment.get(
+            "overall_result",
+            assessment.get("result", "PENDING")
+        )
+
         with connection.cursor() as cursor:
             cursor.execute(
                 query,
                 (
                     evidence_id,
-                    assessment.get(
-                        "result",
-                        "PENDING"
-                    ),
-                    assessment.get(
-                        "confidence",
-                        0
-                    ),
+                    ai_result,
+                    confidence_score,
                     model_used,
                     analysis_details
                 )

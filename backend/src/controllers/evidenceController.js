@@ -26,13 +26,21 @@ exports.uploadEvidence = async (req, res) => {
       });
     }
 
-    const {
-      evidence_id,
-      case_id,
-      ai_result,
-      ai_confidence
-    } = req.body;
+    let {
+  evidence_id,
+  case_id,
+  ai_result,
+  ai_confidence
+} = req.body;
 
+if (typeof evidence_id === "string") {
+  evidence_id = evidence_id.trim();
+
+  evidence_id = evidence_id.replace(
+    /^Evidence ID:\s*/i,
+    ""
+  );
+}
     // Always use authenticated user
     const uploaded_by = req.user.user_id;
 
@@ -190,39 +198,40 @@ exports.uploadEvidence = async (req, res) => {
       );
     }
 
-    // Return complete result
-    res.status(201).json({
-      message:
-        "Evidence file uploaded and registered successfully",
+// Return complete result
+res.status(201).json({
+  message:
+    "Evidence file uploaded and registered successfully",
 
-      file: {
-        original_name:
-          req.file.originalname,
-        stored_name:
-          req.file.filename,
-        size_bytes:
-          req.file.size,
-        mime_type:
-          req.file.mimetype
-      },
+  file: {
+    original_name:
+      req.file.originalname,
+    stored_name:
+      req.file.filename,
+    size_bytes:
+      req.file.size,
+    mime_type:
+      req.file.mimetype
+  },
 
-      integrity: {
-        sha256_hash
-      },
+  integrity: {
+    sha256_hash
+  },
 
-      blockchain: {
-        transaction_hash:
-          tx.hash,
-        block_number:
-          receipt.blockNumber,
-        contract_address:
-          process.env.CONTRACT_ADDRESS
-      },
+  forensic_analysis: aiAnalysis,
 
-      database:
-        result.rows[0]
-    });
+  blockchain: {
+    transaction_hash:
+      tx.hash,
+    block_number:
+      receipt.blockNumber,
+    contract_address:
+      process.env.CONTRACT_ADDRESS
+  },
 
+  database:
+    result.rows[0]
+});
   } catch (err) {
     console.error(
       "Upload evidence error:",
@@ -440,21 +449,61 @@ exports.getAllEvidence = async (
     if (
       req.user.role === "admin"
     ) {
-      result = await pool.query(
-        `SELECT *
-         FROM evidence
-         ORDER BY uploaded_at DESC`
-      );
+result = await pool.query(`
+  SELECT
+    e.*,
+    a.ai_result,
+    a.confidence_score AS ai_confidence,
+    a.model_used AS ai_model,
+    a.analysis_details AS ai_details,
+    a.analyzed_at AS ai_analyzed_at
+  FROM evidence e
+  LEFT JOIN LATERAL (
+    SELECT
+      ai_result,
+      confidence_score,
+      model_used,
+      analysis_details,
+      analyzed_at
+    FROM ai_analysis
+    WHERE evidence_id = e.evidence_id
+    ORDER BY analyzed_at DESC, analysis_id DESC
+    LIMIT 1
+  ) a ON true
+  ORDER BY e.uploaded_at DESC
+`);
+      
     } else {
-      result = await pool.query(
-        `SELECT e.*
-         FROM evidence e
-         INNER JOIN case_assignments ca
-           ON e.case_id = ca.case_id
-         WHERE ca.user_id = $1
-         ORDER BY e.uploaded_at DESC`,
-        [req.user.user_id]
-      );
+
+result = await pool.query(
+  `
+  SELECT
+    e.*,
+    a.ai_result,
+    a.confidence_score AS ai_confidence,
+    a.model_used AS ai_model,
+    a.analysis_details AS ai_details,
+    a.analyzed_at AS ai_analyzed_at
+  FROM evidence e
+  INNER JOIN case_assignments ca
+    ON e.case_id = ca.case_id
+  LEFT JOIN LATERAL (
+    SELECT
+      ai_result,
+      confidence_score,
+      model_used,
+      analysis_details,
+      analyzed_at
+    FROM ai_analysis
+    WHERE evidence_id = e.evidence_id
+    ORDER BY analyzed_at DESC, analysis_id DESC
+    LIMIT 1
+  ) a ON true
+  WHERE ca.user_id = $1
+  ORDER BY e.uploaded_at DESC
+  `,
+  [req.user.user_id]
+);
     }
 
     res.json(result.rows);
@@ -531,33 +580,52 @@ exports.verifyEvidence = async (
     req.params;
 
   try {
-    // ========================================================
-    // Get evidence metadata from PostgreSQL
-    // ========================================================
+   
+      // ========================================================
+      // Get evidence metadata from PostgreSQL
+      // ========================================================
 
-    const dbResult =
-      await pool.query(
-        `SELECT *
-         FROM evidence
-         WHERE evidence_id = $1`,
-        [id]
-      );
+      const dbResult =
+        await pool.query(
+          `SELECT
+             e.*,
+             a.ai_result,
+             a.confidence_score AS ai_confidence,
+             a.model_used AS ai_model,
+             a.analyzed_at AS ai_analyzed_at,
+             a.analysis_details AS ai_details
+           FROM evidence e
+           LEFT JOIN LATERAL (
+             SELECT
+               ai_result,
+               confidence_score,
+               model_used,
+               analyzed_at,
+               analysis_details
+             FROM ai_analysis
+             WHERE evidence_id = e.evidence_id
+             ORDER BY analyzed_at DESC, analysis_id DESC
+             LIMIT 1
+           ) a ON true
+           WHERE e.evidence_id = $1`,
+          [id]
+        );
 
-    if (
-      dbResult.rows.length === 0
-    ) {
-      return res.status(404).json({
-        error:
-          "Evidence not found in database"
-      });
-    }
+      if (
+        dbResult.rows.length === 0
+      ) {
+        return res.status(404).json({
+          error:
+            "Evidence not found in database"
+        });
+      }
 
-    const evidenceRecord =
-      dbResult.rows[0];
+      const evidenceRecord =
+        dbResult.rows[0];
 
-    // ========================================================
-    // Validate storage path
-    // ========================================================
+      // ========================================================
+      // Validate storage path
+      // ========================================================
 
 const evidenceDirectory =
   path.resolve(
@@ -654,29 +722,28 @@ await pool.query(
     // ========================================================
     // Return verification result
     // ========================================================
+res.json({
+  evidence_id: id,
 
-    res.json({
-      evidence_id:
-        id,
+  stored_hash: evidenceRecord.sha256_hash,
 
-      stored_hash:
-        evidenceRecord.sha256_hash,
+  current_file_hash: current_hash,
 
-      current_file_hash:
-        current_hash,
+  integrity_verified: matches,
 
-      integrity_verified:
-        matches,
+  status:
+    matches
+      ? "Evidence authentic - hash matches blockchain record"
+      : "WARNING: Evidence may be tampered - hash mismatch detected",
 
-      status:
-        matches
-          ? "Evidence authentic - hash matches blockchain record"
-          : "WARNING: Evidence may be tampered - hash mismatch detected",
-
-      ai_result:
-        evidenceRecord.ai_result ||
-        null
-    });
+  ai_analysis: {
+    result: evidenceRecord.ai_result || null,
+    confidence: evidenceRecord.ai_confidence || 0,
+    model: evidenceRecord.ai_model || null,
+    analyzed_at: evidenceRecord.ai_analyzed_at || null,
+    details: evidenceRecord.ai_details || null
+  }
+});
 
   } catch (err) {
     console.error(

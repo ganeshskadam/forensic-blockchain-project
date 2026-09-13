@@ -2201,6 +2201,10 @@ code {
    EVIDENCE VERIFICATION MODAL
    ========================================================= */
 
+/* =========================================================
+   EVIDENCE VERIFICATION / DETAILS MODAL
+   ========================================================= */
+
 .verification-modal-overlay {
   position: fixed;
   inset: 0;
@@ -2210,31 +2214,110 @@ code {
   align-items: center;
   justify-content: center;
 
-  padding: 24px;
+  padding: 32px;
 
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.82);
+
+  /* Keep the page behind the modal clearly separated */
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+
+  overflow-y: auto;
 }
 
 .verification-modal {
-  width: min(520px, 100%);
+  position: relative;
+
+  width: min(560px, calc(100vw - 64px));
+  max-height: calc(100vh - 64px);
+
+  overflow-y: auto;
+
+  box-sizing: border-box;
+
+  padding: 28px;
 
   border: 1px solid #1c3f35;
+  border-radius: 16px;
+
   background: #07100e;
 
   box-shadow:
-    0 25px 80px rgba(0, 0, 0, 0.65),
+    0 25px 80px rgba(0, 0, 0, 0.85),
     0 0 40px rgba(0, 255, 170, 0.08);
-
-  border-radius: 14px;
-
-  padding: 30px;
-
-  display: flex;
-  gap: 22px;
-
-  animation: verificationModalIn 0.2s ease-out;
 }
+
+/* Evidence details content */
+.verification-modal-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.verification-modal-content h2 {
+  margin: 4px 0 6px;
+  font-size: 24px;
+  line-height: 1.2;
+  color: #00ffaa;
+}
+
+.verification-modal-content > p {
+  margin: 0 0 22px;
+  color: #9aa9a5;
+
+  font-size: 14px;
+
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Modal information boxes */
+.verification-modal-content .detail-row,
+.verification-modal-content .info-row {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Long SHA-256 values must stay inside the modal */
+.verification-modal-content code,
+.verification-modal-content .hash,
+.verification-modal-content [class*="hash"] {
+  max-width: 100%;
+
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+/* Modal buttons */
+.verification-modal .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+
+  margin-top: 20px;
+}
+
+/* Prevent buttons from stretching outside modal */
+.verification-modal button {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+/* Scrollbar */
+.verification-modal::-webkit-scrollbar {
+  width: 6px;
+}
+
+.verification-modal::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.verification-modal::-webkit-scrollbar-thumb {
+  background: #1c3f35;
+  border-radius: 10px;
+}
+
+
 
 .verification-modal.success {
   border-color: rgba(0, 255, 170, 0.45);
@@ -3205,4 +3288,129 @@ code {
 
 .audit-text-download {
   color: #63d5ff;
+}
+
+/* =========================================================
+   AI FORENSIC ANALYSIS
+   ========================================================= */
+
+.ai-box {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid rgba(0, 255, 170, 0.18);
+  background: rgba(0, 255, 170, 0.025);
+}
+
+.ai-box > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ai-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.ai-label {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  margin-bottom: 5px;
+  opacity: 0.55;
+}
+
+.ai-result {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.ai-confidence {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 255, 170, 0.12);
+  font-size: 9px;
+  letter-spacing: 1px;
+  opacity: 0.7;
+}
+
+.ai-confidence strong {
+  font-size: 12px;
+  opacity: 1;
+}
+
+.ai-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ai-detail-item {
+  padding: 8px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ai-detail-item span,
+.ai-signals > span,
+.ai-reasons > span,
+.ai-limitations > span {
+  display: block;
+  font-size: 8px;
+  letter-spacing: 1.2px;
+  opacity: 0.5;
+  margin-bottom: 5px;
+}
+
+.ai-detail-item strong {
+  display: block;
+  font-size: 10px;
+  word-break: break-word;
+}
+
+.ai-model {
+  grid-column: 1 / -1;
+}
+
+.ai-signals,
+.ai-reasons,
+.ai-limitations {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ai-signals div,
+.ai-reasons div,
+.ai-limitations div {
+  font-size: 9px;
+  line-height: 1.5;
+  margin-top: 4px;
+  opacity: 0.75;
+}
+
+.ai-signals div {
+  opacity: 0.9;
+}
+
+.ai-limitations div {
+  opacity: 0.55;
+  font-style: italic;
+}
+
+@media (max-width: 700px) {
+  .ai-details {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-model {
+    grid-column: auto;
+  }
 }

@@ -16,24 +16,32 @@ const ANALYZER_PATH = path.join(
   "analyze_and_save.py"
 );
 
-/**
- * Run the Python forensic analysis engine.
- *
- * @param {string} evidenceId
- * @param {string} filePath
- * @returns {Promise<object>}
- */
 function analyzeEvidence(evidenceId, filePath) {
   return new Promise((resolve, reject) => {
+
+    // Always convert the evidence path to an absolute path.
+    const absoluteFilePath = path.isAbsolute(filePath)
+      ? filePath
+      : path.resolve(
+          PROJECT_ROOT,
+          "backend",
+          filePath
+        );
+
+    console.log(
+      "Forensic AI file path:",
+      absoluteFilePath
+    );
+
     const python = spawn(
       PYTHON_PATH,
       [
         ANALYZER_PATH,
         evidenceId,
-        filePath,
+        absoluteFilePath
       ],
       {
-        cwd: PROJECT_ROOT,
+        cwd: PROJECT_ROOT
       }
     );
 
@@ -65,12 +73,12 @@ function analyzeEvidence(evidenceId, filePath) {
 
       resolve({
         success: true,
-        output: stdout,
+        output: stdout
       });
     });
   });
 }
 
 module.exports = {
-  analyzeEvidence,
+  analyzeEvidence
 };

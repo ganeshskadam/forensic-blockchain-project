@@ -1,0 +1,1300 @@
+:root {
+  --bg: #070a0c;
+  --panel: #0b1012;
+  --panel-2: #0e1417;
+  --border: #1b292d;
+  --border-bright: #294047;
+  --text: #d7dde0;
+  --muted: #738187;
+  --green: #62ff9a;
+  --green-dark: #183b29;
+  --cyan: #5ee7e7;
+  --danger: #ff6262;
+}
+
+body {
+  background:
+    radial-gradient(
+      circle at 80% 0%,
+      rgba(98, 255, 154, 0.035),
+      transparent 30%
+    ),
+    var(--bg);
+}
+
+/* =========================
+   APP SHELL
+========================= */
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+}
+
+.sidebar {
+  width: 245px;
+  min-height: 100vh;
+  background: #080c0e;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 20;
+}
+
+.main-area {
+  width: calc(100% - 245px);
+  margin-left: 245px;
+  min-height: 100vh;
+}
+
+/* =========================
+   BRAND
+========================= */
+
+.brand {
+  height: 82px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand-mark {
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--green);
+  color: var(--green);
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  box-shadow: 0 0 15px rgba(98, 255, 154, 0.08);
+}
+
+.brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.brand-subtitle {
+  margin-top: 3px;
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+/* =========================
+   NAV
+========================= */
+
+.nav-label {
+  padding: 24px 20px 10px;
+  color: #4f5e63;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.15em;
+}
+
+.sidebar-nav {
+  padding: 0 10px;
+}
+
+.nav-item {
+  min-height: 42px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #718087;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  border-left: 2px solid transparent;
+  transition: 0.15s ease;
+}
+
+.nav-item:hover {
+  color: var(--text);
+  background: #0d1315;
+}
+
+.nav-item.active {
+  color: var(--green);
+  background: rgba(98, 255, 154, 0.055);
+  border-left-color: var(--green);
+}
+
+/* =========================
+   SIDEBAR USER
+========================= */
+
+.sidebar-bottom {
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+}
+
+.user-panel {
+  padding: 15px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.user-avatar {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-bright);
+  color: var(--green);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+}
+
+.user-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.user-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #cbd4d7;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+}
+
+.user-info span {
+  color: var(--green);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 8px;
+}
+
+.logout-button {
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: #68767b;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+}
+
+.logout-button:hover {
+  color: var(--danger);
+  background: rgba(255, 98, 98, 0.04);
+}
+
+/* =========================
+   TOPBAR
+========================= */
+
+.topbar {
+  min-height: 82px;
+  padding: 0 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  background: rgba(7, 10, 12, 0.92);
+}
+
+.topbar-path {
+  color: #4f5e63;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.topbar-title {
+  margin-top: 6px;
+  color: #bfc8cb;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.system-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #66757a;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+}
+
+.system-status svg {
+  color: #4c656b;
+}
+
+.role-tag {
+  padding: 5px 8px;
+  color: var(--green);
+  background: rgba(98, 255, 154, 0.05);
+  border: 1px solid rgba(98, 255, 154, 0.18);
+}
+
+/* =========================
+   CONTENT
+========================= */
+
+.page-content {
+  padding: 30px;
+  max-width: 1600px;
+}
+
+/* =========================
+   DASHBOARD
+========================= */
+
+.page-heading {
+  margin-bottom: 26px;
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--green);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.page-heading h1 {
+  margin: 10px 0 5px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.page-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.stat-card {
+  min-height: 112px;
+  padding: 18px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  background: linear-gradient(
+    135deg,
+    #0b1012,
+    #0a0e10
+  );
+  border: 1px solid var(--border);
+}
+
+.stat-card:hover {
+  border-color: var(--border-bright);
+}
+
+.stat-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--green);
+  border: 1px solid #20352a;
+  background: rgba(98, 255, 154, 0.035);
+}
+
+.stat-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stat-content span {
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.07em;
+}
+
+.stat-content strong {
+  color: #e3e9ea;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 24px;
+}
+
+.stat-content strong.text-value {
+  color: var(--green);
+  font-size: 15px;
+}
+
+/* =========================
+   PANELS
+========================= */
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 18px;
+}
+
+.panel {
+  background: #0a0f11;
+  border: 1px solid var(--border);
+}
+
+.panel-header {
+  min-height: 72px;
+  padding: 15px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-header svg {
+  color: #4c686e;
+}
+
+.panel-kicker {
+  color: #536167;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.panel-header h2 {
+  margin: 5px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* =========================
+   CASE LIST
+========================= */
+
+.case-row {
+  min-height: 65px;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #111b1e;
+}
+
+.case-row:last-child {
+  border-bottom: 0;
+}
+
+.case-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: #6d858b;
+  border: 1px solid var(--border);
+}
+
+.case-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.case-main strong {
+  color: #cbd4d6;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+}
+
+.case-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #66757a;
+  font-size: 10px;
+}
+
+.case-status {
+  padding: 4px 7px;
+  color: var(--green);
+  border: 1px solid rgba(98, 255, 154, 0.16);
+  background: rgba(98, 255, 154, 0.035);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 7px;
+}
+
+.case-row > svg {
+  color: #43545a;
+}
+
+.empty-state {
+  padding: 35px;
+  text-align: center;
+  color: #4f5c60;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+}
+
+/* =========================
+   HEALTH
+========================= */
+
+.health-list {
+  padding: 5px 18px;
+}
+
+.health-row {
+  min-height: 57px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #111b1e;
+  color: #718086;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+}
+
+.health-row:last-child {
+  border-bottom: 0;
+}
+
+.health-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--green);
+}
+
+/* =========================
+   PLACEHOLDERS
+========================= */
+
+.placeholder-page {
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.placeholder-page h1 {
+  margin: 12px 0 6px;
+  font-size: 28px;
+}
+
+.placeholder-page p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.login-placeholder {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #070a0c;
+  color: var(--green);
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.login-placeholder h1 {
+  margin: 0;
+}
+
+.login-placeholder p {
+  color: var(--muted);
+}
+
+/* =========================
+   RESPONSIVE
+========================= */
+
+@media (max-width: 1000px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .sidebar {
+    width: 65px;
+  }
+
+  .main-area {
+    width: calc(100% - 65px);
+    margin-left: 65px;
+  }
+
+  .brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .brand > div:not(.brand-mark),
+  .nav-label,
+  .nav-item span,
+  .user-info,
+  .logout-button {
+    display: none;
+  }
+
+  .sidebar-nav {
+    padding: 0 8px;
+  }
+
+  .nav-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .user-panel {
+    justify-content: center;
+    padding: 15px 0;
+  }
+
+  .topbar {
+    padding: 0 15px;
+  }
+
+  .topbar-title {
+    display: none;
+  }
+
+  .system-status > span:not(.status-dot):not(.role-tag) {
+    display: none;
+  }
+
+  .page-content {
+    padding: 18px;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================
+   FORENSIC CORE LOGIN
+   ========================================= */
+
+.login-screen {
+  min-height: 100vh;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at center,
+      rgba(0, 255, 150, 0.035),
+      transparent 40%
+    ),
+    #05090a;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255,255,255,0.018) 0px,
+    rgba(255,255,255,0.018) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+.login-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  background-image:
+    linear-gradient(
+      rgba(0,255,150,0.018) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(0,255,150,0.018) 1px,
+      transparent 1px
+    );
+
+  background-size: 42px 42px;
+}
+
+.login-container {
+  width: min(430px, calc(100% - 40px));
+  position: relative;
+  z-index: 2;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.login-brand-mark {
+  width: 34px;
+  height: 34px;
+
+  border: 1px solid #00e68a;
+  color: #00e68a;
+
+  display: grid;
+  place-items: center;
+
+  font-weight: 700;
+  font-size: 15px;
+
+  box-shadow:
+    0 0 14px rgba(0,230,138,0.12);
+}
+
+.login-brand-title {
+  color: #00e68a;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+
+.login-brand-subtitle {
+  color: #50615d;
+  font-size: 8px;
+  letter-spacing: 2px;
+  margin-top: 4px;
+}
+
+.login-terminal-label {
+  color: #72827e;
+  font-size: 9px;
+  letter-spacing: 2px;
+  margin-bottom: 9px;
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-card {
+  border: 1px solid #263532;
+  background: rgba(10,17,18,0.94);
+
+  padding: 22px;
+
+  box-shadow:
+    0 18px 50px rgba(0,0,0,0.35),
+    inset 0 1px rgba(255,255,255,0.015);
+}
+
+.login-field {
+  margin-bottom: 17px;
+}
+
+.login-field label {
+  display: block;
+
+  color: #667773;
+  font-size: 8px;
+  letter-spacing: 2px;
+
+  margin-bottom: 7px;
+}
+
+.login-field input {
+  width: 100%;
+  height: 40px;
+
+  box-sizing: border-box;
+
+  padding: 0 12px;
+
+  border: 1px solid #263532;
+
+  background: #080e0f;
+  color: #d9e4e1;
+
+  outline: none;
+
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.login-field input::placeholder {
+  color: #34413e;
+}
+
+.login-field input:focus {
+  border-color: #00d982;
+
+  box-shadow:
+    0 0 0 1px rgba(0,217,130,0.12);
+}
+
+.login-button {
+  width: 100%;
+  height: 42px;
+
+  border: 1px solid #00e68a;
+
+  background: #00d982;
+  color: #03100a;
+
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+
+  cursor: pointer;
+
+  transition: 0.15s ease;
+}
+
+.login-button:hover {
+  background: #19f39c;
+
+  box-shadow:
+    0 0 22px rgba(0,230,138,0.18);
+}
+
+.login-button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.login-error {
+  border: 1px solid #633434;
+
+  background: rgba(120,30,30,0.12);
+
+  color: #ff7474;
+
+  padding: 9px 10px;
+
+  margin-bottom: 14px;
+
+  font-size: 9px;
+  letter-spacing: 0.8px;
+}
+
+.login-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  gap: 7px;
+
+  margin-top: 13px;
+
+  color: #52615d;
+
+  font-size: 8px;
+  letter-spacing: 1.5px;
+}
+
+.login-separator {
+  color: #00d982;
+}
+
+.login-system-status {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  gap: 7px;
+
+  margin-top: 20px;
+
+  color: #52615d;
+
+  font-size: 8px;
+  letter-spacing: 1.5px;
+}
+
+.login-screen .status-dot {
+  width: 5px;
+  height: 5px;
+
+  background: #00e68a;
+
+  border-radius: 50%;
+
+  box-shadow:
+    0 0 8px rgba(0,230,138,0.7);
+}
+
+@media (max-width: 600px) {
+  .login-container {
+    width: calc(100% - 28px);
+  }
+
+  .login-card {
+    padding: 18px;
+  }
+}
+
+
+
+
+
+/* =========================================================
+   FORENSIC CORE — LOGIN TERMINAL
+   ========================================================= */
+
+.login-screen {
+  min-height: 100vh;
+  width: 100%;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  position: relative;
+
+  overflow: hidden;
+
+  background:
+    linear-gradient(
+      rgba(0, 230, 138, 0.018) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(0, 230, 138, 0.018) 1px,
+      transparent 1px
+    ),
+    #05090a;
+
+  background-size: 4px 4px;
+}
+
+
+/* =========================================================
+   BACKGROUND GLOW
+   ========================================================= */
+
+.login-screen::before {
+  content: "";
+
+  position: absolute;
+
+  inset: 0;
+
+  background:
+    radial-gradient(
+      circle at center,
+      rgba(0, 230, 138, 0.045),
+      transparent 42%
+    );
+
+  pointer-events: none;
+}
+
+
+/* =========================================================
+   SCANLINES
+   ========================================================= */
+
+.login-screen::after {
+  content: "";
+
+  position: absolute;
+
+  inset: 0;
+
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(255, 255, 255, 0.008) 4px
+    );
+
+  pointer-events: none;
+}
+
+
+/* =========================================================
+   LOGIN CONTAINER
+   ========================================================= */
+
+.login-container {
+  width: 360px;
+
+  position: relative;
+
+  z-index: 2;
+}
+
+
+/* =========================================================
+   BRAND
+   ========================================================= */
+
+.login-brand {
+  display: flex;
+
+  align-items: center;
+
+  gap: 11px;
+
+  margin-bottom: 20px;
+}
+
+
+.login-brand-mark {
+  width: 32px;
+  height: 32px;
+
+  display: grid;
+
+  place-items: center;
+
+  border: 1px solid #00e68a;
+
+  color: #00e68a;
+
+  font-size: 14px;
+
+  font-weight: 700;
+
+  box-shadow:
+    0 0 12px rgba(0, 230, 138, 0.12);
+}
+
+
+.login-brand-title {
+  color: #00e68a;
+
+  font-size: 13px;
+
+  font-weight: 700;
+
+  letter-spacing: 3px;
+}
+
+
+.login-brand-subtitle {
+  margin-top: 3px;
+
+  color: #4c5e5a;
+
+  font-size: 7px;
+
+  letter-spacing: 1.8px;
+}
+
+
+/* =========================================================
+   TERMINAL LABEL
+   ========================================================= */
+
+.login-terminal-label {
+  display: flex;
+
+  align-items: center;
+
+  gap: 7px;
+
+  margin-bottom: 8px;
+
+  color: #71807c;
+
+  font-size: 8px;
+
+  letter-spacing: 1.8px;
+}
+
+
+.terminal-cursor {
+  color: #00e68a;
+
+  font-weight: 700;
+
+  text-shadow:
+    0 0 8px rgba(0, 230, 138, 0.35);
+}
+
+
+/* =========================================================
+   LOGIN CARD
+   ========================================================= */
+
+.login-card {
+  width: 100%;
+
+  box-sizing: border-box;
+
+  padding: 20px;
+
+  border: 1px solid #253532;
+
+  background:
+    rgba(9, 16, 17, 0.96);
+
+  box-shadow:
+    0 20px 55px rgba(0, 0, 0, 0.42),
+    inset 0 1px rgba(255, 255, 255, 0.012);
+}
+
+
+/* =========================================================
+   LOGIN FIELDS
+   ========================================================= */
+
+.login-field {
+  margin-bottom: 15px;
+}
+
+
+.login-field label {
+  display: block;
+
+  margin-bottom: 6px;
+
+  color: #687874;
+
+  font-size: 7px;
+
+  letter-spacing: 1.8px;
+}
+
+
+.login-field input {
+  width: 100%;
+
+  height: 36px;
+
+  box-sizing: border-box;
+
+  padding: 0 10px;
+
+  border: 1px solid #263532;
+
+  outline: none;
+
+  background: #070d0e;
+
+  color: #a8b5b2;
+
+  font-family: inherit;
+
+  font-size: 10px;
+
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+
+.login-field input::placeholder {
+  color: #263331;
+}
+
+
+.login-field input:focus {
+  border-color: #00b878;
+
+  box-shadow:
+    0 0 0 1px rgba(0, 230, 138, 0.08),
+    0 0 15px rgba(0, 230, 138, 0.035);
+}
+
+
+/* =========================================================
+   LOGIN ERROR
+   ========================================================= */
+
+.login-error {
+  margin-bottom: 12px;
+
+  padding: 8px 9px;
+
+  border: 1px solid rgba(255, 70, 70, 0.3);
+
+  background:
+    rgba(255, 40, 40, 0.035);
+
+  color: #d76b6b;
+
+  font-size: 8px;
+
+  letter-spacing: 0.8px;
+}
+
+
+/* =========================================================
+   LOGIN BUTTON
+   ========================================================= */
+
+.login-button {
+  width: 100%;
+
+  height: 36px;
+
+  border: 1px solid #00e68a;
+
+  background: #00d982;
+
+  color: #03100b;
+
+  font-family: inherit;
+
+  font-size: 8px;
+
+  font-weight: 800;
+
+  letter-spacing: 2px;
+
+  cursor: pointer;
+
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+
+.login-button:hover {
+  background: #00ee91;
+
+  box-shadow:
+    0 0 18px rgba(0, 230, 138, 0.14);
+}
+
+
+.login-button:active {
+  transform: translateY(1px);
+}
+
+
+.login-button:disabled {
+  opacity: 0.55;
+
+  cursor: wait;
+
+  box-shadow: none;
+}
+
+
+/* =========================================================
+   SESSION FOOTER
+   ========================================================= */
+
+.login-footer {
+  display: flex;
+
+  justify-content: center;
+
+  align-items: center;
+
+  gap: 7px;
+
+  margin-top: 13px;
+
+  color: #45534f;
+
+  font-size: 7px;
+
+  letter-spacing: 1.2px;
+}
+
+
+.login-separator {
+  color: #00c879;
+}
+
+
+/* =========================================================
+   SYSTEM STATUS
+   ========================================================= */
+
+.login-system-status {
+  display: flex;
+
+  justify-content: center;
+
+  align-items: center;
+
+  gap: 7px;
+
+  margin-top: 18px;
+
+  color: #52615d;
+
+  font-size: 7px;
+
+  letter-spacing: 1.5px;
+}
+
+
+/* =========================================================
+   STATUS DOT
+   ========================================================= */
+
+.login-system-status .status-dot {
+  width: 5px;
+
+  height: 5px;
+
+  display: inline-block;
+
+  border-radius: 50%;
+
+  background: #00e68a;
+
+  box-shadow:
+    0 0 7px rgba(0, 230, 138, 0.55);
+}
+
+
+/* =========================================================
+   MOBILE
+   ========================================================= */
+
+@media (max-width: 600px) {
+
+  .login-container {
+    width: min(
+      360px,
+      calc(100% - 32px)
+    );
+  }
+
+
+  .login-card {
+    padding: 17px;
+  }
+
+}

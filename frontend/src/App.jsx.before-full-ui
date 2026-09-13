@@ -1,0 +1,406 @@
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+} from 'react-router-dom';
+
+import { useState } from 'react';
+
+import {
+  AuthProvider,
+  useAuth,
+} from './auth/AuthContext';
+
+import ProtectedRoute from './auth/ProtectedRoute';
+
+import { login } from './api/auth';
+
+import Layout from './components/Layout';
+import Dashboard from './pages/Dashboard';
+
+
+/* =========================================================
+   LOGIN PAGE
+   ========================================================= */
+
+function Login() {
+  const navigate = useNavigate();
+
+  const { loginUser } = useAuth();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    setError('');
+    setSubmitting(true);
+
+    try {
+      const response = await login(email, password);
+
+      const { token, user } = response.data;
+
+      loginUser(token, user);
+
+      navigate('/dashboard', {
+        replace: true,
+      });
+
+    } catch (err) {
+      console.error('Login error:', err);
+
+      setError(
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        'Invalid email or password'
+      );
+
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+
+  return (
+    <main className="login-screen">
+
+      <div className="login-container">
+
+        {/* =================================================
+            BRAND
+            ================================================= */}
+
+        <div className="login-brand">
+
+          <div className="login-brand-mark">
+            F
+          </div>
+
+          <div>
+
+            <div className="login-brand-title">
+              FORENSIC // CORE
+            </div>
+
+            <div className="login-brand-subtitle">
+              EVIDENCE MANAGEMENT SYSTEM
+            </div>
+
+          </div>
+
+        </div>
+
+
+        {/* =================================================
+            TERMINAL LABEL
+            ================================================= */}
+
+        <div className="login-terminal-label">
+
+          <span className="terminal-cursor">
+            &gt;_
+          </span>
+
+          <span>
+            SECURE AUTHENTICATION
+          </span>
+
+        </div>
+
+
+        {/* =================================================
+            LOGIN CARD
+            ================================================= */}
+
+        <section className="login-card">
+
+          <form onSubmit={handleSubmit}>
+
+            {/* EMAIL */}
+
+            <div className="login-field">
+
+              <label htmlFor="login-email">
+                EMAIL
+              </label>
+
+              <input
+                id="login-email"
+                type="email"
+                value={email}
+                onChange={(event) =>
+                  setEmail(event.target.value)
+                }
+                placeholder="investigator@agency.gov"
+                autoComplete="username"
+                required
+              />
+
+            </div>
+
+
+            {/* PASSWORD */}
+
+            <div className="login-field">
+
+              <label htmlFor="login-password">
+                PASSWORD
+              </label>
+
+              <input
+                id="login-password"
+                type="password"
+                value={password}
+                onChange={(event) =>
+                  setPassword(event.target.value)
+                }
+                placeholder="••••••••"
+                autoComplete="current-password"
+                required
+              />
+
+            </div>
+
+
+            {/* ERROR */}
+
+            {error && (
+              <div className="login-error">
+                ACCESS DENIED // {error}
+              </div>
+            )}
+
+
+            {/* LOGIN BUTTON */}
+
+            <button
+              type="submit"
+              className="login-button"
+              disabled={submitting}
+            >
+              {submitting
+                ? 'AUTHENTICATING...'
+                : 'AUTHENTICATE'}
+            </button>
+
+          </form>
+
+        </section>
+
+
+        {/* =================================================
+            SESSION INFORMATION
+            ================================================= */}
+
+        <div className="login-footer">
+
+          <span>
+            ⌑ JWT SESSION
+          </span>
+
+          <span className="login-separator">
+            •
+          </span>
+
+          <span>
+            ROLE VERIFIED
+          </span>
+
+        </div>
+
+
+        {/* =================================================
+            SYSTEM STATUS
+            ================================================= */}
+
+        <div className="login-system-status">
+
+          <span className="status-dot" />
+
+          <span>
+            SYSTEM READY
+          </span>
+
+        </div>
+
+      </div>
+
+    </main>
+  );
+}
+
+
+/* =========================================================
+   PLACEHOLDER PAGE
+   ========================================================= */
+
+function Placeholder({ title }) {
+  return (
+    <div className="placeholder-page">
+
+      <div className="eyebrow">
+
+        <span className="status-dot" />
+
+        FORENSIC CORE
+
+      </div>
+
+      <h1>
+        {title}
+      </h1>
+
+      <p>
+        Module initialized. Interface under construction.
+      </p>
+
+    </div>
+  );
+}
+
+
+/* =========================================================
+   APPLICATION
+   ========================================================= */
+
+export default function App() {
+
+  return (
+
+    <BrowserRouter>
+
+      <AuthProvider>
+
+        <Routes>
+
+          {/* =================================================
+              PUBLIC ROUTE
+              ================================================= */}
+
+          <Route
+            path="/login"
+            element={<Login />}
+          />
+
+
+          {/* =================================================
+              PROTECTED APPLICATION
+              ================================================= */}
+
+          <Route
+            element={
+              <ProtectedRoute>
+                <Layout />
+              </ProtectedRoute>
+            }
+          >
+
+            {/* DASHBOARD */}
+
+            <Route
+              path="/dashboard"
+              element={<Dashboard />}
+            />
+
+
+            {/* CASES */}
+
+            <Route
+              path="/cases"
+              element={
+                <Placeholder title="Cases" />
+              }
+            />
+
+
+            {/* EVIDENCE */}
+
+            <Route
+              path="/evidence"
+              element={
+                <Placeholder title="Evidence Registry" />
+              }
+            />
+
+
+            {/* CUSTODY */}
+
+            <Route
+              path="/custody"
+              element={
+                <Placeholder title="Chain of Custody" />
+              }
+            />
+
+
+            {/* VERIFICATION */}
+
+            <Route
+              path="/verification"
+              element={
+                <Placeholder title="Blockchain Verification" />
+              }
+            />
+
+
+            {/* REPORTS */}
+
+            <Route
+              path="/reports"
+              element={
+                <Placeholder title="Investigation Reports" />
+              }
+            />
+
+
+            {/* USERS */}
+
+            <Route
+              path="/users"
+              element={
+                <Placeholder title="User Management" />
+              }
+            />
+
+
+            {/* ASSIGNMENTS */}
+
+            <Route
+              path="/assignments"
+              element={
+                <Placeholder title="Case Assignments" />
+              }
+            />
+
+          </Route>
+
+
+          {/* =================================================
+              UNKNOWN ROUTE
+              ================================================= */}
+
+          <Route
+            path="*"
+            element={
+              <Navigate
+                to="/dashboard"
+                replace
+              />
+            }
+          />
+
+        </Routes>
+
+      </AuthProvider>
+
+    </BrowserRouter>
+  );
+}
