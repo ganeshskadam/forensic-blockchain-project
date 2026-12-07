@@ -29,19 +29,57 @@ def main():
         )
         sys.exit(1)
 
-    assessment = result.get(
-        "analysis",
-        {}
-    ).get(
-        "assessment"
+    analysis_result = result.get("analysis", {})
+
+    # Video analyzer returns assessment_data.
+    # Image analyzer returns assessment.
+    assessment = (
+        analysis_result.get("assessment_data")
+        or analysis_result.get("assessment")
     )
 
-    forensic_details = result.get(
-        "analysis",
-        {}
-    ).get(
-        "forensic_analysis",
-        {}
+    # Preserve complete forensic analysis.
+    if analysis_result.get("type") in (
+        "video",
+        "audio",
+        "office",
+        "pdf",
+        "text"
+    ):
+        forensic_details = {
+            "type": analysis_result.get("type"),
+            "metadata": analysis_result.get("metadata", {}),
+            "forensic_indicators": analysis_result.get(
+                "forensic_indicators", []
+            ),
+            "warnings": analysis_result.get("warnings", []),
+            "limitations": analysis_result.get("limitations", []),
+            "confidence_available": assessment.get(
+                "confidence_available", False
+            ) if assessment else False
+        }
+    else:
+        forensic_details = analysis_result.get(
+            "forensic_analysis",
+            {}
+        )
+
+    forensic_details["advanced_metadata"] = result.get(
+        "advanced_metadata", {}
+    )
+
+    forensic_details["metadata_assessment"] = result.get(
+        "metadata_assessment", {}
+    )
+
+    forensic_details["structural_risk_score"] = (
+        assessment.get("structural_risk_score")
+        if assessment else None
+    )
+
+    forensic_details["metadata_risk_score"] = (
+        assessment.get("metadata_risk_score")
+        if assessment else None
     )
 
     if not assessment:

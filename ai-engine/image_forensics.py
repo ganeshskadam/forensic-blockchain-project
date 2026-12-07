@@ -3,6 +3,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+from pillow_heif import register_heif_opener
+
+register_heif_opener()
 
 
 def analyze_image(file_path):
@@ -45,9 +48,16 @@ def analyze_image(file_path):
     # OpenCV validation
     # --------------------------------------------------
 
-    image = cv2.imread(
-        str(path),
-        cv2.IMREAD_UNCHANGED
+    # Decode with Pillow, then convert to OpenCV BGR.
+    # This supports HEIC/HEIF even when cv2.imread cannot.
+    with Image.open(path) as pil_image:
+        rgb_image = np.array(
+            pil_image.convert("RGB")
+        )
+
+    image = cv2.cvtColor(
+        rgb_image,
+        cv2.COLOR_RGB2BGR
     )
 
     if image is None:
@@ -93,7 +103,7 @@ def analyze_image(file_path):
     # Alpha channel
     # --------------------------------------------------
 
-    if len(image.shape) == 3 and image.shape[2] == 4:
+    if result["channels"] == 4:
         result["forensic_signals"].append(
             "Image contains an alpha channel"
         )
@@ -125,8 +135,10 @@ def analyze_image(file_path):
     # 1. Missing EXIF metadata
     # --------------------------------------------------
 
+    # Missing EXIF is common in legitimate exported images.
+    # Record it as context without increasing the score.
     if not exif_data:
-        synthetic_score += 10
+        pass
 
     # --------------------------------------------------
     # 2. Common generative-image dimensions
@@ -143,7 +155,7 @@ def analyze_image(file_path):
     }
 
     if (width, height) in common_ai_dimensions:
-        synthetic_score += 20
+        synthetic_score += 5
 
         result["synthetic_indicators"].append(
             "Image dimensions match a commonly used generative-image output size"
@@ -181,7 +193,7 @@ def analyze_image(file_path):
     )
 
     if noise_std < 3.0:
-        synthetic_score += 10
+        synthetic_score += 5
 
         result["synthetic_indicators"].append(
             "Low high-frequency noise level detected"
@@ -206,27 +218,10 @@ def analyze_image(file_path):
     )
 
     if laplacian_variance < 80:
-        synthetic_score += 10
+        synthetic_score += 5
 
         result["synthetic_indicators"].append(
             "Relatively smooth image texture detected"
-        )
-
-    # --------------------------------------------------
-    # 5. PNG without camera metadata
-    #
-    # PNG + no EXIF is common for generated/exported
-    # images. This is intentionally a small contribution.
-    # --------------------------------------------------
-
-    if (
-        result["format"] == "PNG"
-        and not exif_data
-    ):
-        synthetic_score += 10
-
-        result["synthetic_indicators"].append(
-            "PNG image contains no camera EXIF metadata"
         )
 
     # --------------------------------------------------
@@ -242,45 +237,24 @@ def analyze_image(file_path):
     # Synthetic classification
     # --------------------------------------------------
 
-    if synthetic_score >= 40:
-        synthetic_result = (
-            "POSSIBLE_SYNTHETIC_INDICATORS"
-        )
-
-    elif synthetic_score >= 20:
-        synthetic_result = (
-            "WEAK_SYNTHETIC_INDICATORS"
-        )
-
+    if synthetic_score >= 5:
+        synthetic_result = "WEAK_SYNTHETIC_INDICATORS"
     else:
-        synthetic_result = (
-            "NO_SIGNIFICANT_SYNTHETIC_INDICATORS"
-        )
+        synthetic_result = "NO_SIGNIFICANT_SYNTHETIC_INDICATORS"
 
     # --------------------------------------------------
     # Screening confidence
     # --------------------------------------------------
 
-    if synthetic_result == "POSSIBLE_SYNTHETIC_INDICATORS":
-        synthetic_confidence = synthetic_score
-
-    elif synthetic_result == "WEAK_SYNTHETIC_INDICATORS":
-        synthetic_confidence = 50 + (
-            synthetic_score / 2
-        )
-
-    else:
-        synthetic_confidence = 100 - synthetic_score
-
-    synthetic_confidence = round(
-        max(0, min(100, synthetic_confidence)),
-        2
-    )
+    # No trained or calibrated detection model is available.
+    synthetic_confidence = 0
 
     result["synthetic_screening"] = {
         "result": synthetic_result,
         "score": synthetic_score,
         "confidence": synthetic_confidence,
+        "confidence_available": False,
+        "method": "HEURISTIC_SCREENING",
         "indicators": result["synthetic_indicators"],
         "limitations": [
             "This is a heuristic synthetic-image screening.",

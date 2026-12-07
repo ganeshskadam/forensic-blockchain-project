@@ -107,19 +107,8 @@ def assess_image(forensic_analysis):
     # Integrity confidence
     # --------------------------------------------------
 
-    if result == "NO_OBVIOUS_MANIPULATION_DETECTED":
-        confidence = 100 - risk_score
-
-    elif result == "REVIEW_REQUIRED":
-        confidence = 50 + risk_score / 2
-
-    else:
-        confidence = risk_score
-
-    confidence = round(
-        max(0, min(100, confidence)),
-        2
-    )
+    # No calibrated confidence model is available.
+    confidence = 0
 
     # --------------------------------------------------
     # Risk level
@@ -179,6 +168,7 @@ def assess_image(forensic_analysis):
     return {
         "result": result,
         "confidence": confidence,
+        "confidence_available": False,
 
         "overall_result": overall_result,
 
@@ -188,7 +178,8 @@ def assess_image(forensic_analysis):
 
         "synthetic_screening": {
             "result": synthetic_result,
-            "confidence": synthetic_confidence,
+            "confidence": 0,
+            "confidence_available": False,
             "score": synthetic_score,
             "indicators": synthetic_screening.get(
                 "indicators",

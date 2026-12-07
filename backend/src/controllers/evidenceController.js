@@ -1,3 +1,5 @@
+const registrationJournal = require("../services/registrationJournalService");
+const { executeBlockchainTransaction } = require("../services/blockchainTransactionService");
 const pool = require("../db");
 const { contract } = require("../blockchain");
 const path = require("path");
@@ -18,250 +20,337 @@ const {
 // Upload real evidence file
 // ============================================================
 
+
 exports.uploadEvidence = async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({
-        error: "No evidence file uploaded"
-      });
-    }
 
-    let {
-  evidence_id,
-  case_id,
-  ai_result,
-  ai_confidence
-} = req.body;
+    let evidenceId = null;
+    let journalCreated = false;
+    let journalAttempted = false;
 
-if (typeof evidence_id === "string") {
-  evidence_id = evidence_id.trim();
+    function cleanupFile() {
 
-  evidence_id = evidence_id.replace(
-    /^Evidence ID:\s*/i,
-    ""
-  );
-}
-    // Always use authenticated user
-    const uploaded_by = req.user.user_id;
+        try {
 
-    // Validate required fields
-    if (!evidence_id || !case_id) {
-      try {
-        if (req.file.path && fs.existsSync(req.file.path)) {
-          fs.unlinkSync(req.file.path);
-          console.log("Cleaned up invalid upload:", req.file.path);
+            if (
+                req.file &&
+                req.file.path &&
+                fs.existsSync(req.file.path)
+            ) {
+
+                fs.unlinkSync(req.file.path);
+
+                console.log(
+                    "Cleaned up rejected upload:",
+                    req.file.path
+                );
+
+            }
+
+        } catch (error) {
+
+            console.error(
+                "Upload cleanup failed:",
+                error.message
+            );
+
         }
-      } catch (cleanupError) {
-        console.error("Failed to clean up invalid upload:", cleanupError);
-      }
 
-      return res.status(400).json({
-        error: "evidence_id and case_id are required"
-      });
     }
 
-    // Validate case_id
-    const caseIdNumber = Number(case_id);
+    function rejectUpload(status, message) {
 
-    if (
-      !Number.isInteger(caseIdNumber) ||
-      caseIdNumber <= 0
-    ) {
-      try {
-        if (req.file.path && fs.existsSync(req.file.path)) {
-          fs.unlinkSync(req.file.path);
-          console.log("Cleaned up invalid upload:", req.file.path);
-        }
-      } catch (cleanupError) {
-        console.error("Failed to clean up invalid upload:", cleanupError);
-      }
+        cleanupFile();
 
-      return res.status(400).json({
-        error: "Invalid case_id"
-      });
+        return res.status(status).json({
+            error: message
+        });
+
     }
-
-    // Validate SHA-256 only after calculating it
-    console.log("Calculating SHA-256...");
-
-    const sha256_hash =
-      await calculateSHA256(req.file.path);
-
-    console.log(
-      "SHA-256:",
-      sha256_hash
-    );
-
-    // Check duplicate evidence ID before blockchain registration
-    const existingEvidence = await pool.query(
-      `SELECT evidence_id
-       FROM evidence
-       WHERE evidence_id = $1`,
-      [evidence_id]
-    );
-
-    if (existingEvidence.rows.length > 0) {
-      try {
-        if (req.file.path && fs.existsSync(req.file.path)) {
-          fs.unlinkSync(req.file.path);
-          console.log("Cleaned up duplicate upload:", req.file.path);
-        }
-      } catch (cleanupError) {
-        console.error("Failed to clean up duplicate upload:", cleanupError);
-      }
-
-      return res.status(409).json({
-        error: "Evidence ID already exists"
-      });
-    }
-
-    // Register real file hash on blockchain
-    console.log(
-      `Registering ${evidence_id} on blockchain...`
-    );
-
-    const tx =
-      await contract.registerEvidence(
-        evidence_id,
-        sha256_hash,
-        ai_result || "pending",
-        Number(ai_confidence) || 0
-      );
-
-    console.log(
-      "Blockchain transaction:",
-      tx.hash
-    );
-
-    const receipt = await tx.wait();
-
-    console.log(
-      "Blockchain confirmed in block:",
-      receipt.blockNumber
-    );
-
-    // Save metadata in PostgreSQL
-    const result = await pool.query(
-      `INSERT INTO evidence (
-        evidence_id,
-        case_id,
-        file_name,
-        file_type,
-        file_size_bytes,
-        sha256_hash,
-        storage_path,
-        uploaded_by,
-        blockchain_tx_hash,
-        contract_address
-      )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-      RETURNING *`,
-      [
-        evidence_id,
-        caseIdNumber,
-        req.file.originalname,
-        req.file.mimetype,
-        req.file.size,
-        sha256_hash,
-        path.relative(
-          process.cwd(),
-          req.file.path
-        ),
-        uploaded_by,
-        tx.hash,
-        process.env.CONTRACT_ADDRESS
-      ]
-    );
-
-    // Run forensic AI analysis
-    let aiAnalysis = null;
 
     try {
-      console.log(
-        `Starting forensic AI analysis for ${evidence_id}...`
-      );
 
-      aiAnalysis = await analyzeEvidence(
-        evidence_id,
-	path.resolve(req.file.path)
-      );
+        if (!req.file) {
 
-      console.log(
-        `Forensic AI analysis completed for ${evidence_id}`
-      );
+            return res.status(400).json({
+                error: "No evidence file uploaded"
+            });
 
-    } catch (aiError) {
-      // AI failure must not invalidate the evidence upload.
-      console.error(
-        "Forensic AI analysis failed:",
-        aiError.message
-      );
-    }
+        }
 
-// Return complete result
-res.status(201).json({
-  message:
-    "Evidence file uploaded and registered successfully",
+        const rawId = req.body.evidence_id;
 
-  file: {
-    original_name:
-      req.file.originalname,
-    stored_name:
-      req.file.filename,
-    size_bytes:
-      req.file.size,
-    mime_type:
-      req.file.mimetype
-  },
+        evidenceId = typeof rawId === "string"
+            ? rawId.replace(/^Evidence ID:\s*/i, "").trim()
+            : "";
 
-  integrity: {
-    sha256_hash
-  },
+        const caseId = Number(req.body.case_id);
 
-  forensic_analysis: aiAnalysis,
+        const uploadedBy = req.user.user_id;
 
-  blockchain: {
-    transaction_hash:
-      tx.hash,
-    block_number:
-      receipt.blockNumber,
-    contract_address:
-      process.env.CONTRACT_ADDRESS
-  },
+        if (
+            !evidenceId ||
+            Array.from(evidenceId).length > 50
+        ) {
 
-  database:
-    result.rows[0]
-});
-  } catch (err) {
-    console.error(
-      "Upload evidence error:",
-      err
-    );
+            return rejectUpload(
+                400,
+                "Evidence ID must contain 1 to 50 characters"
+            );
 
-    // Remove uploaded file if processing fails.
-    try {
-      if (
-        req.file &&
-        req.file.path &&
-        fs.existsSync(req.file.path)
-      ) {
-        fs.unlinkSync(req.file.path);
-        console.log(
-          "Cleaned up failed upload:",
-          req.file.path
+        }
+
+        if (
+            !Number.isInteger(caseId) ||
+            caseId <= 0 ||
+            caseId > 2147483647
+        ) {
+
+            return rejectUpload(400, "Invalid case ID");
+
+        }
+
+        if (
+            !req.file.originalname ||
+            Array.from(req.file.originalname).length > 255
+        ) {
+
+            return rejectUpload(
+                400,
+                "Invalid evidence file name"
+            );
+
+        }
+
+        const caseResult = await pool.query(
+            "SELECT case_id FROM cases WHERE case_id = $1",
+            [caseId]
         );
-      }
-    } catch (cleanupError) {
-      console.error(
-        "Failed to clean up uploaded file:",
-        cleanupError
-      );
+
+        if (!caseResult.rowCount) {
+
+            return rejectUpload(404, "Case not found");
+
+        }
+
+        const userResult = await pool.query(
+            "SELECT user_id FROM users WHERE user_id = $1",
+            [uploadedBy]
+        );
+
+        if (!userResult.rowCount) {
+
+            return rejectUpload(403, "Invalid uploader");
+
+        }
+
+        const sha256Hash = await calculateSHA256(
+            req.file.path
+        );
+
+        if (!/^[a-fA-F0-9]{64}$/.test(sha256Hash)) {
+
+            return rejectUpload(
+                400,
+                "Invalid calculated SHA-256 hash"
+            );
+
+        }
+
+        const storagePath = path.relative(
+            process.cwd(),
+            req.file.path
+        );
+
+        journalAttempted = true;
+
+        await registrationJournal.createPendingRegistration({
+
+            evidence_id: evidenceId,
+            case_id: caseId,
+            uploaded_by: uploadedBy,
+            file_name: req.file.originalname,
+            file_type: req.file.mimetype,
+            file_size_bytes: req.file.size,
+            sha256_hash: sha256Hash,
+            storage_path: storagePath,
+            contract_address: process.env.CONTRACT_ADDRESS
+
+        });
+
+        journalCreated = true;
+
+        console.log(
+            "Pending registration saved:",
+            evidenceId
+        );
+
+        const { tx, receipt } =
+            await executeBlockchainTransaction(
+
+                (nonce) => contract.registerEvidence(
+                    evidenceId,
+                    sha256Hash,
+                    "pending",
+                    0,
+        { nonce }
+      ),
+
+                {
+
+                    onSubmitted: async (transaction) => {
+
+                        await registrationJournal.markSubmitted(
+                            evidenceId,
+                            transaction.hash
+                        );
+
+                    }
+
+                }
+
+            );
+
+        await registrationJournal.markConfirmed(
+            evidenceId,
+            tx.hash,
+            receipt.blockNumber
+        );
+
+        const evidence =
+            await registrationJournal.finalizeRegistration(
+                evidenceId
+            );
+
+        let aiAnalysis = null;
+
+        try {
+
+            aiAnalysis = await analyzeEvidence(
+                evidenceId,
+                path.resolve(req.file.path)
+            );
+
+        } catch (aiError) {
+
+            console.error(
+                "Forensic analysis failed:",
+                aiError.message
+            );
+
+        }
+
+        return res.status(201).json({
+
+            message:
+                "Evidence file uploaded and registered successfully",
+
+            file: {
+                original_name: req.file.originalname,
+                stored_name: req.file.filename,
+                size_bytes: req.file.size,
+                mime_type: req.file.mimetype
+            },
+
+            integrity: {
+                sha256_hash: sha256Hash
+            },
+
+            forensic_analysis: aiAnalysis,
+
+            blockchain: {
+                transaction_hash: tx.hash,
+                block_number: receipt.blockNumber,
+                contract_address: process.env.CONTRACT_ADDRESS
+            },
+
+            database: evidence
+
+        });
+
+    } catch (error) {
+
+        console.error("Evidence upload error:", error);
+
+        if (journalCreated) {
+
+            try {
+
+                if (error.blockchainTxHash) {
+
+                    await pool.query(`
+                        UPDATE evidence_registration_journal
+                        SET blockchain_tx_hash =
+                            COALESCE(blockchain_tx_hash, $2),
+                            updated_at = NOW()
+                        WHERE evidence_id = $1
+                          AND registration_status <> 'completed'
+                    `, [
+                        evidenceId,
+                        error.blockchainTxHash
+                    ]);
+
+                }
+
+                await registrationJournal.markRecoveryRequired(
+                    evidenceId,
+                    error
+                );
+
+            } catch (journalError) {
+
+                console.error(
+                    "Recovery journal update failed:",
+                    journalError.message
+                );
+
+            }
+
+            console.log(
+                "Evidence file preserved for recovery:",
+                req.file?.path
+            );
+
+            return res.status(503).json({
+
+                error:
+                    "Registration requires recovery. Evidence file preserved. Do not upload the same ID again.",
+
+                evidence_id: evidenceId,
+
+                recovery_required: true
+
+            });
+
+        }
+
+        if (error.statusCode === 409) {
+
+            return rejectUpload(
+                409,
+                "Evidence ID already exists or has a pending registration"
+            );
+
+        }
+
+        if (!journalAttempted) {
+
+            cleanupFile();
+
+        } else {
+
+            console.error(
+                "Journal outcome uncertain. File retained:",
+                req.file?.path
+            );
+
+        }
+
+        return res.status(500).json({
+            error: "Evidence registration could not be completed"
+        });
+
     }
 
-    res.status(500).json({
-      error: err.message
-    });
-  }
 };
 
 
@@ -270,166 +359,25 @@ res.status(201).json({
 // ============================================================
 
 exports.createEvidence = async (req, res) => {
-  const {
-    evidence_id,
-    case_id,
-    file_name,
-    file_type,
-    file_size_bytes,
-    sha256_hash,
-    storage_path,
-    ai_result,
-    ai_confidence
-  } = req.body;
 
-  // Always use authenticated user.
-  // Never trust uploaded_by from request body.
-  const uploaded_by =
-    req.user.user_id;
+    res.set("Allow", "GET");
 
-  // Validate required fields
-  if (
-    !evidence_id ||
-    !case_id ||
-    !file_name ||
-    !sha256_hash
-  ) {
-    return res.status(400).json({
-      error:
-        "evidence_id, case_id, file_name and sha256_hash are required"
-    });
-  }
+    return res.status(405).json({
 
-  // Validate case_id
-  const caseIdNumber =
-    Number(case_id);
-
-  if (
-    !Number.isInteger(caseIdNumber) ||
-    caseIdNumber <= 0
-  ) {
-    return res.status(400).json({
-      error: "Invalid case_id"
-    });
-  }
-
-  // Validate SHA-256 format
-  if (
-    !/^[a-fA-F0-9]{64}$/.test(
-      sha256_hash
-    )
-  ) {
-    return res.status(400).json({
-      error:
-        "sha256_hash must be a valid 64-character hexadecimal SHA-256 hash"
-    });
-  }
-
-  try {
-    // Check duplicate evidence ID
-    // BEFORE blockchain registration
-    const existingEvidence =
-      await pool.query(
-        `SELECT evidence_id
-         FROM evidence
-         WHERE evidence_id = $1`,
-        [evidence_id]
-      );
-
-    if (
-      existingEvidence.rows.length > 0
-    ) {
-      return res.status(409).json({
         error:
-          "Evidence ID already exists"
-      });
-    }
+            "Direct metadata-only evidence registration is disabled.",
 
-    // Register evidence on blockchain
-    console.log(
-      `Registering ${evidence_id} on blockchain...`
-    );
+        reason:
+            "Upload the actual evidence file for server-side SHA-256 calculation and forensic analysis.",
 
-    const tx =
-      await contract.registerEvidence(
-        evidence_id,
-        sha256_hash,
-        ai_result || "pending",
-        Number(ai_confidence) || 0
-      );
+        upload_endpoint:
+            "/api/evidence/upload",
 
-    console.log(
-      "Blockchain transaction:",
-      tx.hash
-    );
+        required_content_type:
+            "multipart/form-data"
 
-    // Wait for blockchain confirmation
-    const receipt =
-      await tx.wait();
-
-    console.log(
-      "Blockchain confirmed in block:",
-      receipt.blockNumber
-    );
-
-    // Save evidence metadata
-    const result = await pool.query(
-      `INSERT INTO evidence (
-        evidence_id,
-        case_id,
-        file_name,
-        file_type,
-        file_size_bytes,
-        sha256_hash,
-        storage_path,
-        uploaded_by,
-        blockchain_tx_hash,
-        contract_address
-      )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-      RETURNING *`,
-      [
-        evidence_id,
-        caseIdNumber,
-        file_name,
-        file_type,
-        file_size_bytes,
-        sha256_hash,
-        storage_path,
-        uploaded_by,
-        tx.hash,
-        process.env.CONTRACT_ADDRESS
-      ]
-    );
-
-    // Return combined result
-    res.status(201).json({
-      message:
-        "Evidence registered successfully",
-
-      blockchain: {
-        transaction_hash:
-          tx.hash,
-        block_number:
-          receipt.blockNumber,
-        contract_address:
-          process.env.CONTRACT_ADDRESS
-      },
-
-      database:
-        result.rows[0]
     });
 
-  } catch (err) {
-    console.error(
-      "Create evidence error:",
-      err
-    );
-
-    res.status(500).json({
-      error: err.message
-    });
-  }
 };
 
 
@@ -733,7 +681,7 @@ res.json({
 
   status:
     matches
-      ? "Evidence authentic - hash matches blockchain record"
+      ? "Evidence integrity verified - hash matches blockchain record"
       : "WARNING: Evidence may be tampered - hash mismatch detected",
 
   ai_analysis: {

@@ -105,7 +105,7 @@ async function loadAudit() {
   function getAuditActionLabel(action) {
     switch (action) {
       case "verify:authentic":
-        return "HASH MATCH — EVIDENCE AUTHENTIC";
+        return "HASH MATCH — INTEGRITY VERIFIED";
 
       case "verify:tampered":
         return "HASH MISMATCH — TAMPERING DETECTED";

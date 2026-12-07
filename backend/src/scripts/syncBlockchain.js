@@ -1,3 +1,4 @@
+const { executeBlockchainTransaction } = require("../services/blockchainTransactionService");
 const pool = require("../db");
 const { contract } = require("../blockchain");
 const crypto = require("crypto");
@@ -61,15 +62,18 @@ async function syncBlockchain() {
         } else {
           console.log("  Missing from blockchain. Registering...");
 
-          const tx = await contract.registerEvidence(
+          const { tx, receipt } = await executeBlockchainTransaction(
+      (nonce) => contract.registerEvidence(
             evidenceId,
             evidence.sha256_hash,
             aiResult,
-            Math.round(aiConfidence)
-          );
+            Math.round(aiConfidence),
+        { nonce }
+      )
+    );
 
           console.log(`  Transaction: ${tx.hash}`);
-          const receipt = await tx.wait();
+
           console.log(`  Confirmed in block: ${receipt.blockNumber}`);
           registered++;
         }
@@ -279,17 +283,20 @@ async function syncBlockchain() {
           `Custody ${dbEvent.custody_id}: missing from blockchain. Registering...`
         );
 
-        const tx = await contract.registerCustodyEvent(
+        const { tx, receipt } = await executeBlockchainTransaction(
+      (nonce) => contract.registerCustodyEvent(
           evidenceId,
           dbEvent.action,
-          "0x" + eventHash
-        );
+          "0x" + eventHash,
+        { nonce }
+      )
+    );
 
         console.log(
           `  Transaction: ${tx.hash}`
         );
 
-        const receipt = await tx.wait();
+
 
         /*
          * Store the new blockchain transaction hash in PostgreSQL.

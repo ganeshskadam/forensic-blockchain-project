@@ -31,3 +31,37 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Generated confidential forensic audit reports
+/backend/audit-reports/
+
+# Local Python forensic environment
+/forensic-ai/
+
+# Development backup files
+*.backup
+*.bak
+*.before-*
+*.pre-*
+
+# Local evidence test files
+/test-evidence/
+
+# Case-specific recovery utilities
+/backend/recovery/
+
+# Local database dumps
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+
+# Private key files
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local forensic snapshots
+/ai-engine/tmp/
+/ai-engine/snapshots/

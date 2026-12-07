@@ -29,53 +29,39 @@ exports.requireCaseAccess = async (req, res, next) => {
       return next();
     }
 
-    // Get case ID from:
-    // 1. URL parameter
-    // 2. Request body
-    // 3. Evidence record
-    let caseId =
-      req.params.case_id ||
-      (req.body && req.body.case_id);
+    // Resolve evidence routes using the authoritative database record.
+    const evidenceId =
+      req.params.evidence_id || req.params.id;
 
-    // Evidence routes use /:id,
-    // so resolve case_id from evidence
-    if (!caseId && req.params.id) {
+    let caseId;
+
+    if (evidenceId) {
+
       const evidenceResult = await pool.query(
         `SELECT case_id
          FROM evidence
          WHERE evidence_id = $1`,
-        [req.params.id]
+        [evidenceId]
       );
 
-      if (evidenceResult.rows.length === 0) {
+      if (evidenceResult.rowCount !== 1) {
+
         cleanupUploadedFile(req);
 
         return res.status(404).json({
           error: "Evidence not found"
         });
+
       }
 
       caseId = evidenceResult.rows[0].case_id;
-    }
 
-    // Investigation/custody routes use evidence_id
-    if (!caseId && req.params.evidence_id) {
-      const evidenceResult = await pool.query(
-        `SELECT case_id
-         FROM evidence
-         WHERE evidence_id = $1`,
-        [req.params.evidence_id]
-      );
+    } else {
 
-      if (evidenceResult.rows.length === 0) {
-        cleanupUploadedFile(req);
+      caseId =
+        req.params.case_id ||
+        (req.body && req.body.case_id);
 
-        return res.status(404).json({
-          error: "Evidence not found"
-        });
-      }
-
-      caseId = evidenceResult.rows[0].case_id;
     }
 
     // Case ID could not be determined
@@ -92,7 +78,8 @@ exports.requireCaseAccess = async (req, res, next) => {
 
     if (
       !Number.isInteger(caseIdNumber) ||
-      caseIdNumber <= 0
+      caseIdNumber <= 0 ||
+      caseIdNumber > 2147483647
     ) {
       cleanupUploadedFile(req);
 

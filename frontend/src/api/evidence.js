@@ -9,9 +9,6 @@ export const getEvidenceById = (evidenceId) =>
 export const verifyEvidence = (evidenceId) =>
   api.post(`/evidence/${evidenceId}/verify`);
 
-export const createEvidence = (data) =>
-  api.post('/evidence', data);
-
 export const uploadEvidence = (formData) =>
   api.post('/evidence/upload', formData, {
     headers: {

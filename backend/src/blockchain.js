@@ -27,10 +27,8 @@ const baseWallet = new ethers.Wallet(
   provider
 );
 
-// Manage transaction nonces automatically
-const wallet = new ethers.NonceManager(
-  baseWallet
-);
+// Nonces are managed by the transaction service
+const wallet = baseWallet;
 
 // Contract connected to signer — can read AND write
 const contract = new ethers.Contract(

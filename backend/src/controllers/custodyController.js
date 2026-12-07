@@ -1,152 +1,512 @@
+const custodyJournal = require("../services/custodyJournalService");
+const { verifyCustodyTransaction } = require("../services/custodyBlockchainVerification");
+const { executeCustodyOperation } = require("../services/custodyProcessingQueue");
+
+const { executeBlockchainTransaction } = require("../services/blockchainTransactionService");
 const pool = require("../db");
 const { provider, contract } = require("../blockchain");
 const crypto = require("crypto");
 
 // Add a chain-of-custody event
 exports.addCustodyEvent = async (req, res) => {
-  const { evidence_id } = req.params;
-  const { action, transferred_to, notes } = req.body;
 
-  // Get authenticated user from JWT
-  const performed_by = req.user.user_id;
+    const { evidence_id } = req.params;
 
-  try {
-    // 1. Check that evidence exists in PostgreSQL
-    const evidence = await pool.query(
-      "SELECT evidence_id FROM evidence WHERE evidence_id = $1",
-      [evidence_id]
-    );
+    const {
+        action,
+        transferred_to,
+        notes,
+        request_id
+    } = req.body || {};
 
-    if (evidence.rows.length === 0) {
-      return res.status(404).json({
-        error: "Evidence not found"
-      });
-    }
+    const performed_by = req.user.user_id;
 
-    // 2. Validate custody action
     const allowedActions = [
-      "collected",
-      "registered",
-      "transferred",
-      "received",
-      "examined",
-      "archived"
+        "collected",
+        "registered",
+        "transferred",
+        "received",
+        "examined",
+        "archived"
     ];
 
-    if (!action) {
-      return res.status(400).json({
-        error: "action is required"
-      });
+    if (
+        typeof request_id !== "string" ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(request_id)
+    ) {
+        return res.status(400).json({
+            error: "A valid request_id UUID v4 is required"
+        });
     }
+
+    const requestId = request_id.toLowerCase();
 
     if (!allowedActions.includes(action)) {
-      return res.status(400).json({
-        error: "Invalid custody action",
-        allowed_actions: allowedActions
-      });
-    }
 
-    // 3. transferred action requires recipient
-    if (action === "transferred" && !transferred_to) {
-      return res.status(400).json({
-        error: "transferred_to is required for transferred action"
-      });
-    }
-
-    // 4. If transferred_to is provided, verify user exists
-    if (transferred_to) {
-      const user = await pool.query(
-        "SELECT user_id FROM users WHERE user_id = $1",
-        [transferred_to]
-      );
-
-      if (user.rows.length === 0) {
         return res.status(400).json({
-          error: "Transferred-to user not found"
+            error: "Invalid custody action",
+            allowed_actions: allowedActions
         });
-      }
+
     }
 
-    // 5. Create deterministic SHA-256 hash for custody event
-    const eventData = [
-      evidence_id,
-      action,
-      performed_by,
-      transferred_to || "",
-      notes || ""
-    ].join("|");
+    if (
+        notes != null &&
+        (
+            typeof notes !== "string" ||
+            notes.length > 10000 ||
+            notes.includes(String.fromCharCode(0))
+        )
+    ) {
 
-    const eventHash = crypto
-      .createHash("sha256")
-      .update(eventData)
-      .digest("hex");
+        return res.status(400).json({
+            error: "Invalid custody notes"
+        });
 
-    console.log("Custody event hash:", eventHash);
+    }
 
-    // 6. Register custody event on blockchain
-    console.log(
-      `Registering custody event for ${evidence_id} on blockchain...`
-    );
+    const recipientProvided =
+        transferred_to != null &&
+        transferred_to !== "";
 
-    const tx = await contract.registerCustodyEvent(
-      evidence_id,
-      action,
-      "0x" + eventHash
-    );
+    if (
+        recipientProvided &&
+        !(
+            (
+                typeof transferred_to === "number" &&
+                Number.isInteger(transferred_to)
+            ) ||
+            (
+                typeof transferred_to === "string" &&
+                /^[1-9][0-9]{0,9}$/.test(transferred_to)
+            )
+        )
+    ) {
 
-    console.log("Custody blockchain transaction:", tx.hash);
+        return res.status(400).json({
+            error: "Invalid transferred_to user"
+        });
 
-    const receipt = await tx.wait();
+    }
 
-    console.log(
-      "Custody blockchain confirmed in block:",
-      receipt.blockNumber
-    );
+    const recipient =
+        recipientProvided
+            ? Number(transferred_to)
+            : null;
 
-    // 7. Store custody event in PostgreSQL
-    const result = await pool.query(
-      `INSERT INTO custody_history
-       (
-         evidence_id,
-         action,
-         performed_by,
-         transferred_to,
-         notes,
-         blockchain_tx_hash
-       )
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [
-        evidence_id,
-        action,
-        performed_by,
-        transferred_to || null,
-        notes || null,
-        tx.hash
-      ]
-    );
+    if (
+        recipient !== null &&
+        (
+            !Number.isInteger(recipient) ||
+            recipient <= 0 ||
+            recipient > 2147483647
+        )
+    ) {
 
-    // 8. Return database + blockchain information
-    res.status(201).json({
-      message: "Chain-of-custody event recorded successfully",
+        return res.status(400).json({
+            error: "Invalid transferred_to user"
+        });
 
-      custody: result.rows[0],
+    }
 
-      blockchain: {
-        transaction_hash: tx.hash,
-        block_number: receipt.blockNumber,
-        event_hash: eventHash,
-        contract_address: process.env.CONTRACT_ADDRESS
-      }
+    if (
+        action === "transferred" &&
+        recipient === null
+    ) {
+
+        return res.status(400).json({
+            error: "transferred_to is required"
+        });
+
+    }
+
+    const normalizedNotes = notes || null;
+
+    return executeCustodyOperation(async () => {
+
+        let journalCreated = false;
+
+        let submittedTx = null;
+
+        let confirmedReceipt = null;
+
+        try {
+
+            const evidence = await pool.query(`
+                SELECT evidence_id, case_id
+                FROM evidence
+                WHERE evidence_id = $1
+            `, [evidence_id]);
+
+            if (evidence.rowCount !== 1) {
+
+                return res.status(404).json({
+                    error: "Evidence not found"
+                });
+
+            }
+
+            const eventData = [
+                evidence_id,
+                action,
+                performed_by,
+                recipient || "",
+                normalizedNotes || ""
+            ].join("|");
+
+            const eventHash = crypto
+                .createHash("sha256")
+                .update(eventData)
+                .digest("hex");
+
+            const contractAddress =
+                await contract.getAddress();
+
+            const journalData = {
+
+                request_id: requestId,
+
+                evidence_id,
+
+                action,
+
+                performed_by,
+
+                transferred_to: recipient,
+
+                notes: normalizedNotes,
+
+                event_hash: eventHash,
+
+                contract_address: contractAddress
+
+            };
+
+            const existing =
+                await custodyJournal.getJournal(requestId);
+
+            if (!existing) {
+
+                if (
+                    action !== "transferred" &&
+                    recipient !== null
+                ) {
+
+                    return res.status(400).json({
+                        error: "Recipient is only allowed for transfer actions"
+                    });
+
+                }
+
+                if (action === "transferred") {
+
+                    if (recipient === Number(performed_by)) {
+
+                        return res.status(400).json({
+                            error: "Cannot transfer evidence to the same user"
+                        });
+
+                    }
+
+                    const caseId = evidence.rows[0].case_id;
+
+                    if (caseId == null) {
+
+                        return res.status(409).json({
+                            error: "Evidence has no associated investigation case"
+                        });
+
+                    }
+
+                    const recipientResult = await pool.query(`
+                        SELECT
+                            u.user_id,
+                            u.role,
+                            EXISTS (
+                                SELECT 1
+                                FROM case_assignments ca
+                                WHERE ca.case_id = $2
+                                  AND ca.user_id = u.user_id
+                            ) AS assigned_to_case
+                        FROM users u
+                        WHERE u.user_id = $1
+                    `, [recipient, caseId]);
+
+                    if (recipientResult.rowCount !== 1) {
+
+                        return res.status(400).json({
+                            error: "Transferred-to user not found"
+                        });
+
+                    }
+
+                    const target = recipientResult.rows[0];
+
+                    const authorized =
+                        target.role === "admin" ||
+                        (
+                            target.role === "investigator" &&
+                            target.assigned_to_case === true
+                        );
+
+                    if (!authorized) {
+
+                        return res.status(403).json({
+                            error: "Recipient is not authorized for this investigation case"
+                        });
+
+                    }
+
+                }
+
+                const incomplete = await pool.query(`
+                    SELECT request_id
+                    FROM custody_transaction_journal
+                    WHERE evidence_id = $1
+                      AND transaction_status <> 'completed'
+                    LIMIT 1
+                `, [evidence_id]);
+
+                if (incomplete.rowCount > 0) {
+
+                    return res.status(409).json({
+                        error: "Previous custody operation requires recovery"
+                    });
+
+                }
+
+            }
+
+            const registration =
+                await custodyJournal.createPendingCustody(
+                    journalData
+                );
+
+            const journal = registration.journal;
+
+            if (!registration.created) {
+
+                if (
+                    journal.transaction_status === "completed"
+                ) {
+
+                    const custody =
+                        await custodyJournal.finalizeCustody(
+                            requestId
+                        );
+
+                    return res.status(200).json({
+
+                        message: "Custody request already completed",
+
+                        request_id: requestId,
+
+                        idempotent_replay: true,
+
+                        custody,
+
+                        blockchain: {
+
+                            transaction_hash:
+                                journal.blockchain_tx_hash,
+
+                            block_number:
+                                journal.blockchain_block_number,
+
+                            event_hash:
+                                journal.event_hash,
+
+                            contract_address:
+                                journal.contract_address
+
+                        }
+
+                    });
+
+                }
+
+                return res.status(409).json({
+
+                    error: "Custody request already exists",
+
+                    request_id: requestId,
+
+                    transaction_status:
+                        journal.transaction_status
+
+                });
+
+            }
+
+            journalCreated = true;
+
+            const dbCount = await pool.query(`
+                SELECT COUNT(*)
+                FROM custody_history
+                WHERE evidence_id = $1
+            `, [evidence_id]);
+
+            const chainCount =
+                await contract.getCustodyEventCount(
+                    evidence_id
+                );
+
+            if (
+                BigInt(dbCount.rows[0].count) !==
+                BigInt(chainCount)
+            ) {
+
+                throw new Error(
+                    "Existing custody sequence mismatch"
+                );
+
+            }
+
+            const expectedIndex = BigInt(chainCount);
+
+            const { tx, receipt } =
+                await executeBlockchainTransaction(
+
+                    (nonce) =>
+                        contract.registerCustodyEvent(
+                            evidence_id,
+                            action,
+                            "0x" + eventHash,
+                            { nonce }
+                        ),
+
+                    {
+
+                        onSubmitted: async transaction => {
+
+                            submittedTx = transaction;
+
+                            await custodyJournal.markSubmitted(
+                                requestId,
+                                transaction.hash
+                            );
+
+                        }
+
+                    }
+
+                );
+
+            submittedTx = tx;
+
+            confirmedReceipt = receipt;
+
+            const confirmation =
+                await verifyCustodyTransaction(
+                    journal,
+                    tx.hash,
+                    expectedIndex
+                );
+
+            await custodyJournal.markConfirmed(
+                requestId,
+                confirmation
+            );
+
+            const custody =
+                await custodyJournal.finalizeCustody(
+                    requestId
+                );
+
+            return res.status(201).json({
+
+                message:
+                    "Chain-of-custody event recorded successfully",
+
+                request_id: requestId,
+
+                idempotent_replay: false,
+
+                custody,
+
+                blockchain: {
+
+                    transaction_hash: tx.hash,
+
+                    block_number: receipt.blockNumber,
+
+                    event_index: confirmation.eventIndex,
+
+                    event_hash: eventHash,
+
+                    contract_address: contractAddress
+
+                }
+
+            });
+
+        } catch (error) {
+
+            console.error(
+                "Custody registration error:",
+                error
+            );
+
+            if (journalCreated) {
+
+                if (submittedTx) {
+                    error.blockchainTxHash =
+                        submittedTx.hash;
+                }
+
+                if (confirmedReceipt) {
+                    error.blockchainReceipt =
+                        confirmedReceipt;
+                }
+
+                try {
+
+                    await custodyJournal.markRecoveryRequired(
+                        requestId,
+                        error
+                    );
+
+                } catch (journalError) {
+
+                    console.error(
+                        "Custody recovery journal update failed:",
+                        journalError.message
+                    );
+
+                }
+
+                return res.status(503).json({
+
+                    error:
+                        "Custody registration could not be finalized",
+
+                    request_id: requestId,
+
+                    transaction_status:
+                        "recovery_required",
+
+                    message:
+                        "Do not submit a new request ID for this operation"
+
+                });
+
+            }
+
+            return res.status(
+                error.statusCode === 409 ? 409 : 500
+            ).json({
+
+                error:
+                    error.statusCode === 409
+                        ? error.message
+                        : "Custody registration failed"
+
+            });
+
+        }
+
     });
 
-  } catch (err) {
-    console.error("Add custody event error:", err);
-
-    res.status(500).json({
-      error: err.message
-    });
-  }
 };
 
 

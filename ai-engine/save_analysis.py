@@ -43,6 +43,10 @@ def save_analysis(
                 "confidence",
                 0
             ),
+            "confidence_available": assessment.get(
+                "confidence_available",
+                False
+            ),
             "risk_score": assessment.get(
                 "risk_score",
                 0

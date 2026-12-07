@@ -1,3 +1,4 @@
+import ForensicDetails from "./components/ForensicDetails";
 import {
   BrowserRouter,
   Navigate,
@@ -7,7 +8,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AuthProvider,
@@ -72,6 +73,12 @@ import {
   assignCase,
   getCaseAssignments,
 } from "./api/assignments";
+
+import {
+  getPendingCustody,
+  prepareCustodyRequest,
+  clearPendingCustody,
+} from "./utils/custodyRequest";
 
 import "./App.css";
 
@@ -711,7 +718,7 @@ async function handleVerify(id) {
           <div>
             <strong>
               {verifyResult.integrity_verified
-                ? "EVIDENCE AUTHENTIC"
+                ? "EVIDENCE INTEGRITY VERIFIED"
                 : "INTEGRITY WARNING"}
             </strong>
 
@@ -763,7 +770,7 @@ async function handleVerify(id) {
                     <FileCheck2 size={19} />
                   </div>
 
-                  <StatusBadge status="verified" />
+                  <StatusBadge status="registered" />
 
                 </div>
 
@@ -806,86 +813,56 @@ async function handleVerify(id) {
       {item.ai_result || "PENDING"}
     </strong>
 
-    {item.ai_confidence !== null &&
-      item.ai_confidence !== undefined && (
-        <div className="ai-confidence">
-          CONFIDENCE
-          <strong>
-            {Number(item.ai_confidence).toFixed(0)}%
-          </strong>
-        </div>
-      )}
+    <div className="compact-forensic-summary">
+  <div className="forensic-metrics">
 
-    {item.ai_details && (
-      <div className="ai-details">
+    <div className="forensic-metric">
+      <span>RISK LEVEL</span>
+      <strong>
+        {item.ai_details?.risk_level || "Not available"}
+      </strong>
+    </div>
 
-        <div className="ai-detail-item">
-          <span>RISK LEVEL</span>
-          <strong>
-            {item.ai_details.risk_level || "UNKNOWN"}
-          </strong>
-        </div>
+    <div className="forensic-metric">
+      <span>RISK SCORE</span>
+      <strong>
+        {item.ai_details?.risk_score != null
+          ? `${item.ai_details.risk_score}/100`
+          : "Not available"}
+      </strong>
+    </div>
 
-        <div className="ai-detail-item">
-          <span>RISK SCORE</span>
-          <strong>
-            {item.ai_details.risk_score ?? "N/A"}
-          </strong>
-        </div>
+    <div className="forensic-metric">
+      <span>DETECTED FILE TYPE</span>
+      <strong>
+        {item.ai_details?.forensic_analysis
+          ?.advanced_metadata?.detected_file_type
+          || "Not available"}
+      </strong>
+    </div>
 
-        {item.ai_model && (
-          <div className="ai-detail-item ai-model">
-            <span>MODEL</span>
-            <strong>
-              {item.ai_model}
-            </strong>
-          </div>
-        )}
+    <div className="forensic-metric">
+      <span>FILE TYPE CONSISTENCY</span>
+      <strong>
+        {item.ai_details?.forensic_analysis
+          ?.metadata_assessment?.file_type_consistency
+          || "Not inspected"}
+      </strong>
+    </div>
 
-      </div>
-    )}
+  </div>
 
-    {item.ai_details?.forensic_analysis?.forensic_signals?.length > 0 && (
-      <div className="ai-signals">
-        <span>FORENSIC SIGNALS</span>
-
-        {item.ai_details.forensic_analysis.forensic_signals.map(
-          (signal, index) => (
-            <div key={index}>
-              ✓ {signal}
-            </div>
-          )
-        )}
-      </div>
-    )}
-
-    {item.ai_details?.reasons?.length > 0 && (
-      <div className="ai-reasons">
-        <span>ASSESSMENT REASONS</span>
-
-        {item.ai_details.reasons.map(
-          (reason, index) => (
-            <div key={index}>
-              • {reason}
-            </div>
-          )
-        )}
-      </div>
-    )}
-
-    {item.ai_details?.limitations?.length > 0 && (
-      <div className="ai-limitations">
-        <span>LIMITATIONS</span>
-
-        {item.ai_details.limitations.map(
-          (limitation, index) => (
-            <div key={index}>
-              {limitation}
-            </div>
-          )
-        )}
-      </div>
-    )}
+  <button
+    type="button"
+    className="view-forensic-report-btn"
+    onClick={(event) => {
+      event.stopPropagation();
+      setSelected(item);
+    }}
+  >
+    View Full Forensic Report
+  </button>
+</div>
 
   </div>
 </div>
@@ -1041,7 +1018,7 @@ async function handleVerify(id) {
 
         <h2>
           {verifyResult.integrity_verified
-            ? "EVIDENCE AUTHENTIC"
+            ? "EVIDENCE INTEGRITY VERIFIED"
             : "VERIFICATION FAILED"}
         </h2>
 
@@ -1049,7 +1026,7 @@ async function handleVerify(id) {
           {verifyResult.status ||
             (
               verifyResult.integrity_verified
-                ? "Evidence authentic — hash matches blockchain record."
+                ? "Evidence integrity verified — hash matches blockchain record."
                 : "Evidence could not be verified."
             )}
         </p>
@@ -1133,42 +1110,7 @@ async function handleVerify(id) {
           </strong>
         </div>
 
-        {selected.ai_confidence !== null &&
-          selected.ai_confidence !== undefined && (
-            <div className="verification-modal-status">
-              <span>AI CONFIDENCE</span>
-              <strong>
-                {Number(selected.ai_confidence).toFixed(0)}%
-              </strong>
-            </div>
-          )}
-
-        {selected.ai_details && (
-          <>
-            <div className="verification-modal-status">
-              <span>RISK LEVEL</span>
-              <strong>
-                {selected.ai_details.risk_level || "UNKNOWN"}
-              </strong>
-            </div>
-
-            <div className="verification-modal-status">
-              <span>RISK SCORE</span>
-              <strong>
-                {selected.ai_details.risk_score ?? "N/A"}
-              </strong>
-            </div>
-          </>
-        )}
-
-        {selected.ai_model && (
-          <div className="verification-modal-status">
-            <span>MODEL</span>
-            <strong>
-              {selected.ai_model}
-            </strong>
-          </div>
-        )}
+        <ForensicDetails evidence={selected} />
 
         <div className="modal-actions">
 
@@ -1208,6 +1150,31 @@ async function handleVerify(id) {
    ========================================================= */
 
 function CustodyPage() {
+
+  const { user } = useAuth();
+
+  const userId = user?.user_id ?? user?.id;
+
+  const submissionLock = useRef(false);
+
+  const [submitting, setSubmitting] =
+    useState(false);
+
+  const [pendingRequest, setPendingRequest] =
+    useState(null);
+
+  const [requestError, setRequestError] =
+    useState("");
+
+  const [recipient, setRecipient] =
+    useState("");
+
+  const [requestReady, setRequestReady] =
+    useState(false);
+
+  const [storageError, setStorageError] =
+    useState(false);
+
   const [evidenceId, setEvidenceId] =
     useState("");
 
@@ -1222,6 +1189,58 @@ function CustodyPage() {
 
   const [loading, setLoading] =
     useState(false);
+
+  useEffect(() => {
+
+    setRequestReady(false);
+    setStorageError(false);
+    setPendingRequest(null);
+    setRequestError("");
+    setHistory(null);
+    setEvidenceId("");
+    setAction("examined");
+    setNotes("");
+    setRecipient("");
+
+    if (!userId) return;
+
+    try {
+
+      const saved = getPendingCustody(userId);
+
+      if (saved) {
+
+        setPendingRequest(saved);
+
+        setEvidenceId(saved.evidence_id);
+
+        setAction(saved.action);
+
+        setNotes(saved.notes || "");
+
+        setRecipient(
+          saved.transferred_to == null
+            ? ""
+            : String(saved.transferred_to)
+        );
+
+        setRequestError(
+          "An unresolved custody request was restored. Retry using the original request ID."
+        );
+
+      }
+
+      setRequestReady(true);
+
+    } catch (error) {
+
+      setStorageError(true);
+
+      setRequestError(error.message);
+
+    }
+
+  }, [userId]);
 
   async function loadHistory() {
     if (!evidenceId.trim()) return;
@@ -1246,25 +1265,195 @@ function CustodyPage() {
   }
 
   async function addEvent(event) {
+
     event.preventDefault();
 
+    if (
+      submissionLock.current ||
+      !requestReady ||
+      storageError
+    ) return;
+
+    const id = evidenceId.trim();
+
+    if (!userId || !id) {
+
+      alert("Authenticated user and evidence ID required");
+
+      return;
+
+    }
+
+    if (
+      !pendingRequest &&
+      history?.evidence_id !== id
+    ) {
+
+      alert("Load the selected evidence history first");
+
+      return;
+
+    }
+
+    const recipientId =
+      action === "transferred"
+        ? Number(recipient)
+        : null;
+
+    if (
+      action === "transferred" &&
+      (
+        !Number.isInteger(recipientId) ||
+        recipientId <= 0 ||
+        recipientId > 2147483647
+      )
+    ) {
+
+      alert("Enter a valid recipient user ID");
+
+      return;
+
+    }
+
+    if (
+      notes.length > 10000 ||
+      notes.includes(String.fromCharCode(0))
+    ) {
+
+      alert("Invalid custody notes");
+
+      return;
+
+    }
+
+    submissionLock.current = true;
+
+    setSubmitting(true);
+
+    setRequestError("");
+
+    let request = null;
+
     try {
-      await addCustodyEvent(
-        evidenceId.trim(),
+
+      request = prepareCustodyRequest(
+        userId,
         {
+          evidence_id: id,
           action,
           notes,
+          transferred_to: recipientId
         }
       );
 
-      setNotes("");
-      loadHistory();
-    } catch (err) {
-      alert(
-        err.response?.data?.error ||
-        "Unable to add custody event"
+      setPendingRequest(request);
+
+      const response = await addCustodyEvent(
+        request.evidence_id,
+        {
+          request_id: request.request_id,
+          action: request.action,
+          notes: request.notes,
+          transferred_to: request.transferred_to
+        }
       );
+
+      if (
+        ![200, 201].includes(response.status) ||
+        response.data?.request_id !== request.request_id ||
+        !response.data?.custody?.custody_id
+      ) {
+
+        throw new Error(
+          "Unexpected custody confirmation. Original request preserved."
+        );
+
+      }
+
+      clearPendingCustody(
+        userId,
+        request.request_id
+      );
+
+      setPendingRequest(null);
+
+      setNotes("");
+
+      setRecipient("");
+
+      setRequestError("");
+
+      await loadHistory();
+
+      alert(
+        response.data.idempotent_replay
+          ? "CUSTODY REQUEST ALREADY COMPLETED"
+          : "CUSTODY EVENT RECORDED SUCCESSFULLY"
+      );
+
+    } catch (error) {
+
+      const status = error.response?.status;
+
+      const data = error.response?.data;
+
+      const message =
+        data?.error ||
+        error.message ||
+        "Custody submission failed";
+
+      if (
+        request &&
+        status === 400 &&
+        [
+          "Invalid custody action",
+          "Invalid custody notes",
+          "Invalid transferred_to user",
+          "transferred_to is required",
+          "Transferred-to user not found"
+        ].includes(data?.error)
+      ) {
+
+        try {
+
+          clearPendingCustody(
+            userId,
+            request.request_id
+          );
+
+          setPendingRequest(null);
+
+        } catch (storageFailure) {
+
+          setStorageError(true);
+
+          setRequestError(storageFailure.message);
+
+          return;
+
+        }
+
+        setRequestError(message);
+
+      } else {
+
+        setRequestError(
+          message +
+          (request
+            ? " Original request preserved. Do not create another request for this operation."
+            : "")
+        );
+
+      }
+
+    } finally {
+
+      submissionLock.current = false;
+
+      setSubmitting(false);
+
     }
+
   }
 
   async function verifyChain() {
@@ -1312,9 +1501,11 @@ function CustodyPage() {
 
             <input
               value={evidenceId}
-              onChange={(e) =>
-                setEvidenceId(e.target.value)
-              }
+              disabled={submitting || !!pendingRequest || storageError}
+              onChange={(e) => {
+                setEvidenceId(e.target.value);
+                setHistory(null);
+              }}
               placeholder="Enter evidence ID..."
             />
           </div>
@@ -1322,6 +1513,7 @@ function CustodyPage() {
           <button
             className="primary-button"
             onClick={loadHistory}
+            disabled={submitting || loading}
           >
             LOAD HISTORY
           </button>
@@ -1329,6 +1521,34 @@ function CustodyPage() {
         </div>
 
       </section>
+
+      {requestError && (
+        <section className="panel" role="alert">
+          <strong>CUSTODY REQUEST STATUS</strong>
+          <p>{requestError}</p>
+          {pendingRequest && (
+            <code className="mono">
+              {pendingRequest.request_id}
+            </code>
+          )}
+        </section>
+      )}
+
+      {pendingRequest && !history && (
+        <section className="panel">
+          <p>
+            Pending evidence: {pendingRequest.evidence_id}
+          </p>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={submitting || !requestReady || storageError}
+            onClick={addEvent}
+          >
+            {submitting ? "PROCESSING..." : "RETRY ORIGINAL REQUEST"}
+          </button>
+        </section>
+      )}
 
       {history && (
         <>
@@ -1430,6 +1650,7 @@ function CustodyPage() {
 
                 <select
                   value={action}
+                  disabled={submitting || !!pendingRequest || storageError}
                   onChange={(e) =>
                     setAction(e.target.value)
                   }
@@ -1460,11 +1681,32 @@ function CustodyPage() {
                 </select>
               </div>
 
+              {action === "transferred" && (
+                <div>
+                  <label>TRANSFER RECIPIENT USER ID</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="2147483647"
+                    step="1"
+                    required
+                    value={recipient}
+                    disabled={submitting || !!pendingRequest || storageError}
+                    onChange={(e) =>
+                      setRecipient(e.target.value)
+                    }
+                    placeholder="Enter recipient user ID"
+                  />
+                </div>
+              )}
+
               <div className="wide">
                 <label>NOTES</label>
 
                 <input
                   value={notes}
+                  maxLength={10000}
+                  disabled={submitting || !!pendingRequest || storageError}
                   onChange={(e) =>
                     setNotes(e.target.value)
                   }
@@ -1472,8 +1714,21 @@ function CustodyPage() {
                 />
               </div>
 
-              <button className="primary-button">
-                RECORD EVENT
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={
+                  submitting ||
+                  loading ||
+                  !requestReady ||
+                  storageError
+                }
+              >
+                {submitting
+                  ? "PROCESSING..."
+                  : pendingRequest
+                    ? "RETRY ORIGINAL REQUEST"
+                    : "RECORD EVENT"}
               </button>
 
             </form>
