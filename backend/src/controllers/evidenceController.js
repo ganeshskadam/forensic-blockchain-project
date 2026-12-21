@@ -227,7 +227,7 @@ exports.uploadEvidence = async (req, res) => {
 
             aiAnalysis = await analyzeEvidence(
                 evidenceId,
-                path.resolve(req.file.path)
+                path.resolve(req.file.path), "upload", uploadedBy
             );
 
         } catch (aiError) {
@@ -415,7 +415,7 @@ result = await pool.query(`
       analyzed_at
     FROM ai_analysis
     WHERE evidence_id = e.evidence_id
-    ORDER BY analyzed_at DESC, analysis_id DESC
+    ORDER BY analyzed_at DESC NULLS LAST, analysis_id DESC
     LIMIT 1
   ) a ON true
   ORDER BY e.uploaded_at DESC
@@ -444,7 +444,7 @@ result = await pool.query(
       analyzed_at
     FROM ai_analysis
     WHERE evidence_id = e.evidence_id
-    ORDER BY analyzed_at DESC, analysis_id DESC
+    ORDER BY analyzed_at DESC NULLS LAST, analysis_id DESC
     LIMIT 1
   ) a ON true
   WHERE ca.user_id = $1
@@ -552,7 +552,7 @@ exports.verifyEvidence = async (
                analysis_details
              FROM ai_analysis
              WHERE evidence_id = e.evidence_id
-             ORDER BY analyzed_at DESC, analysis_id DESC
+             ORDER BY analyzed_at DESC NULLS LAST, analysis_id DESC
              LIMIT 1
            ) a ON true
            WHERE e.evidence_id = $1`,
@@ -575,49 +575,12 @@ exports.verifyEvidence = async (
       // Validate storage path
       // ========================================================
 
-const evidenceDirectory =
-  path.resolve(
-    __dirname,
-    "../../uploads/evidence"
-  );
-
-const storedPath =
-  evidenceRecord.storage_path;
-
-const filePath =
-  path.isAbsolute(storedPath)
-    ? path.resolve(storedPath)
-    : path.resolve(
-        __dirname,
-        "../../",
-        storedPath
-      );
-    // Prevent path traversal outside
-    // the evidence directory.
-    if (
-      filePath !== evidenceDirectory &&
-      !filePath.startsWith(
-        `${evidenceDirectory}${path.sep}`
-      )
-    ) {
-      return res.status(400).json({
-        error:
-          "Invalid evidence storage path"
-      });
-    }
-
-    // ========================================================
-    // Check whether actual file exists
-    // ========================================================
-
-    if (
-      !fs.existsSync(filePath)
-    ) {
-      return res.status(404).json({
-        error:
-          "Evidence file not found"
-      });
-    }
+let filePath;
+try {
+  filePath = require("../utils/evidencePath").safeEvidencePath(evidenceRecord.storage_path);
+} catch {
+  return res.status(404).json({error:"Evidence file missing or unsafe"});
+}
 
     // ========================================================
     // Calculate SHA-256 from actual file
@@ -643,7 +606,7 @@ const filePath =
     // ========================================================
 
     const matches =
-      await contract.verifyEvidence(
+      current_hash === evidenceRecord.sha256_hash && await contract.verifyEvidence(
         id,
         current_hash
       );
@@ -662,7 +625,7 @@ await pool.query(
       ? req.user.user_id
       : null,
     matches
-      ? "verify:authentic"
+      ? "verify:integrity_match"
       : "verify:tampered",
     req.ip
   ]
@@ -801,7 +764,7 @@ const evidenceResult = await pool.query(
       evidence_id,
       file_name,
       sha256_hash,
-      uploaded_at
+      uploaded_at, case_id, file_type, file_size_bytes, uploaded_by, blockchain_tx_hash, contract_address
     FROM evidence
     WHERE evidence_id = $1
     LIMIT 1
@@ -864,18 +827,19 @@ res.json({
 // ============================================================
 
 exports.downloadEvidenceAuditReport = async (req, res) => {
+  let reportPath;
   try {
     const { id } = req.params;
-    const { password } = req.body;
+    const { password } = req.body || {};
 
     // --------------------------------------------------------
     // Validate password
     // --------------------------------------------------------
 
-    if (!password || password.length < 6) {
+    if (typeof password !== "string" || password.length < 8 || password.length > 256) {
       return res.status(400).json({
         error:
-          "Report password must contain at least 6 characters"
+          "Report password must contain 8 to 256 characters"
       });
     }
 
@@ -891,7 +855,7 @@ const evidenceResult = await pool.query(
       file_name,
       storage_path,
       sha256_hash,
-      uploaded_at
+      uploaded_at, case_id, file_type, file_size_bytes, uploaded_by, blockchain_tx_hash, contract_address
     FROM evidence
     WHERE evidence_id = $1
     LIMIT 1
@@ -951,18 +915,15 @@ const evidenceResult = await pool.query(
     const safeId =
       id.replace(/[^a-zA-Z0-9_-]/g, "_");
 
-    const reportPath =
+    reportPath =
       path.join(
         reportDirectory,
-        `forensic-audit-${safeId}-${Date.now()}.zip`
+        `forensic-audit-${safeId}-${require("node:crypto").randomUUID()}.zip`
       );
 
     // --------------------------------------------------------
     // Create password-protected ZIP
     // --------------------------------------------------------
-
-    const output =
-      fs.createWriteStream(reportPath);
 
     const archive =
       archiver.create("zip-encrypted", {
@@ -980,7 +941,11 @@ const evidenceResult = await pool.query(
       );
     });
 
-    const reportLines = [];
+    const reportLines = [
+      "LOCAL DEMO | Database replay can create new transaction times and receipts.",
+      "Historic references belong to their original chain.",
+      "Rule-based screening cannot establish authenticity.", ""
+    ];
 
     reportLines.push(
       "FORENSIC AUDIT REPORT"
@@ -1072,38 +1037,50 @@ reportLines.push(
     // Add report to encrypted archive
     // --------------------------------------------------------
 
-    archive.pipe(output);
+    reportLines.push("", "EVIDENCE RECORD",
+      JSON.stringify({...evidence, storage_path: undefined}, null, 2),
+      "", "CUSTODY HISTORY");
+    const custody = await pool.query(
+      "SELECT custody_id, action, performed_by, transferred_to, notes, blockchain_tx_hash, performed_at FROM custody_history WHERE evidence_id=$1 ORDER BY performed_at,custody_id",[id]);
+    for(const row of custody.rows) reportLines.push(JSON.stringify(row));
+    const provenancePath=path.resolve(__dirname,"../../../runtime/state/replay.json");
+    if(fs.existsSync(provenancePath)){
+      const replay=JSON.parse(fs.readFileSync(provenancePath,"utf8"));
+      reportLines.push("", "RECONSTRUCTED EVENTS (LOCAL DEMO)",JSON.stringify(replay.records.filter(r=>r.evidence_id===id),null,2));
+    }
+    const history = await pool.query(
+      `SELECT analysis_id, engine_version, analyzed_sha256, analysis_trigger,
+       requested_by, recorded_at, ai_result, analysis_details->>'risk_level' AS risk, analysis_details
+       FROM ai_analysis WHERE evidence_id=$1 ORDER BY analysis_id DESC`, [id]);
+    reportLines.push("", "ANALYSIS HISTORY");
+    for (const row of history.rows) {
+      reportLines.push("#" + row.analysis_id + " | " + (row.engine_version || "Legacy") +
+        " | " + row.ai_result + " | Risk " + (row.risk ?? "unknown"),
+        "Analyzed SHA-256 " + (row.analyzed_sha256 || "unrecorded"),
+        "Trigger " + (row.analysis_trigger || "unknown") + " | User " +
+        (row.requested_by ?? "unknown") + " | " + (row.recorded_at?.toISOString() || "legacy"), JSON.stringify(row.analysis_details));
+    }
+    const PDF = require("../../../runtime/node_modules/pdfkit");
+    const doc = new PDF({size:"A4",margin:48});
+    const font="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+    if(fs.existsSync(font)) doc.font(font);
+    doc.fontSize(18).fillColor("#124859").text("Evidence review");
+    doc.moveDown().fontSize(10).fillColor("#183242").text(reportLines.join("\n"),{lineGap:3});
+    const chunks=[];
+    doc.on("data", chunk=>chunks.push(chunk));
+    const pdfReady=new Promise((resolve,reject)=>{doc.once("end",()=>resolve(Buffer.concat(chunks)));doc.once("error",reject)});
+    doc.end();
+    const pdf=await pdfReady;
+    const txt=Buffer.from(reportLines.join("\n"));
+    const hash=buf=>require("node:crypto").createHash("sha256").update(buf).digest("hex");
+    const output=fs.createWriteStream(reportPath,{flags:"wx",mode:0o600});
+    const done=require("node:stream/promises").pipeline(archive,output);
+    const prefix=`forensic-audit-${safeId}`;
+    archive.append(txt,{name:prefix+".txt"});
+    archive.append(pdf,{name:prefix+".pdf"});
+    archive.append(`${hash(txt)}  ${prefix}.txt\n${hash(pdf)}  ${prefix}.pdf\n`,{name:"SHA256SUMS"});
+    await Promise.all([done,archive.finalize()]);
 
-    archive.append(
-      reportLines.join("\n"),
-      {
-        name:
-          `forensic-audit-${safeId}.txt`
-      }
-    );
-
-    await archive.finalize();
-
-    // --------------------------------------------------------
-    // Wait until ZIP is completely written
-    // --------------------------------------------------------
-
-    await new Promise(
-      (resolve, reject) => {
-
-        output.on(
-          "close",
-          resolve
-        );
-
-        output.on(
-          "error",
-          reject
-        );
-      }
-    );
-
-    // --------------------------------------------------------
     // Record DOWNLOAD event
     // --------------------------------------------------------
 
@@ -1171,11 +1148,10 @@ reportLines.push(
       err
     );
 
+    if(reportPath) await fs.promises.unlink(reportPath).catch(()=>{});
     res.status(500).json({
       error:
         "Unable to generate protected audit report"
     });
   }
 };
-
-

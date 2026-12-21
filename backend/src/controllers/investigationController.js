@@ -39,28 +39,18 @@ exports.getInvestigationReport = async (req, res) => {
     const evidence = evidenceResult.rows[0];
 // Connect to the blockchain contract that originally registered this evidence
 const evidenceContract = new ethers.Contract(
-  evidence.contract_address,
+  evidence.contract_address || await contract.getAddress(),
   contract.interface,
   provider
 );
        // 1B. Calculate hash of the actual physical evidence file
-const filePath = path.join(
-  __dirname,
-  "..",
-  "..",
-  evidence.storage_path
-);
     let currentFileHash = null;
     let physicalFileExists = false;
-
-    if (fs.existsSync(filePath)) {
+    try {
+      const filePath = require("../utils/evidencePath").safeEvidencePath(evidence.storage_path);
+      currentFileHash = await require("../utils/hashFile")(filePath);
       physicalFileExists = true;
-
-      currentFileHash = crypto
-        .createHash("sha256")
-        .update(fs.readFileSync(filePath))
-        .digest("hex");
-    }
+    } catch { /* Missing or unsafe evidence remains a finding. */ }
 
     const fileHashMatchesDatabase =
       physicalFileExists &&
@@ -93,7 +83,7 @@ const filePath = path.join(
 
     // 3. Verify evidence hash against blockchain
     const blockchainCode =
-      await provider.getCode(evidence.contract_address);
+      evidence.contract_address ? await provider.getCode(evidence.contract_address) : "0x";
 
     const blockchainAvailable =
       blockchainCode !== "0x";

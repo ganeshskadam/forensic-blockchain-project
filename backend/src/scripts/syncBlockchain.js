@@ -26,7 +26,7 @@ async function syncBlockchain() {
         SELECT ai_result, confidence_score
         FROM ai_analysis
         WHERE evidence_id = e.evidence_id
-        ORDER BY analyzed_at DESC, analysis_id DESC
+        ORDER BY analyzed_at DESC NULLS LAST, analysis_id DESC
         LIMIT 1
       ) a ON true
       ORDER BY e.uploaded_at ASC
@@ -48,7 +48,8 @@ async function syncBlockchain() {
         let exists = false;
 
         try {
-          await contract.getEvidence(evidenceId);
+          const stored = await contract.getEvidence(evidenceId);
+          if (stored[0] !== evidence.sha256_hash) throw Error("Evidence hash differs");
           exists = true;
         } catch (error) {
           if (!String(error.message).includes("Evidence not found")) {
@@ -60,6 +61,7 @@ async function syncBlockchain() {
           console.log("  Already on blockchain.");
           alreadyExists++;
         } else {
+          if (process.env.INIT_REPLICA !== "yes") throw Error("Missing evidence");
           console.log("  Missing from blockchain. Registering...");
 
           const { tx, receipt } = await executeBlockchainTransaction(
@@ -283,6 +285,7 @@ async function syncBlockchain() {
           `Custody ${dbEvent.custody_id}: missing from blockchain. Registering...`
         );
 
+        if (process.env.INIT_REPLICA !== "yes") throw Error("Missing custody event");
         const { tx, receipt } = await executeBlockchainTransaction(
       (nonce) => contract.registerCustodyEvent(
           evidenceId,
@@ -297,18 +300,6 @@ async function syncBlockchain() {
         );
 
 
-
-        /*
-         * Store the new blockchain transaction hash in PostgreSQL.
-         */
-        await pool.query(
-          `
-            UPDATE custody_history
-            SET blockchain_tx_hash = $1
-            WHERE custody_id = $2
-          `,
-          [tx.hash, dbEvent.custody_id]
-        );
 
         console.log(
           `  Confirmed in block: ${receipt.blockNumber}`
@@ -337,7 +328,16 @@ async function syncBlockchain() {
     console.log(`Custody already exists:    ${custodyAlreadyExists}`);
     console.log(`Failed:                    ${failed}`);
 
+    for (const { evidence_id: id } of evidenceResult.rows) {
+      const expected = evidenceCustodyCache.get(id)?.length ?? 0;
+      if (Number(await contract.getCustodyEventCount(id)) !== expected) {
+        console.error("Custody count differs", id);
+        process.exitCode = 1;
+      }
+    }
+    if (failed) process.exitCode = 1;
     const totalEvidence = await contract.getTotalEvidenceCount();
+    if (Number(totalEvidence) !== evidenceResult.rows.length) process.exitCode = 1;
     console.log(
       `Blockchain evidence total: ${totalEvidence.toString()}`
     );

@@ -143,7 +143,7 @@ def run_versioned_analysis(
     analysis_trigger="maintenance",
     requested_by=None,
     *,
-    dry_run=True
+    dry_run=True, chain_hash=None
 ):
 
     if analysis_trigger not in SUPPORTED_ANALYSIS_TRIGGERS:
@@ -175,6 +175,9 @@ def run_versioned_analysis(
         evidence_id,
         file_path
     ) as prepared:
+
+        if not dry_run and chain_hash != prepared["sha256"]:
+            raise EvidenceIntegrityError("On-chain hash mismatch.")
 
         source_metadata = (
             capture_registered_filesystem_metadata(
@@ -234,8 +237,9 @@ def run_versioned_analysis(
 
         if not dry_run:
 
-            raise RuntimeError(
-                "Persistent versioned analysis is not enabled yet."
+            response["saved"] = save_versioned_analysis(
+                prepared, assessment, forensic_details,
+                analysis_trigger, requested_by
             )
 
         return response
