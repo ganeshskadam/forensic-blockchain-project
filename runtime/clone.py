@@ -15,16 +15,50 @@ new="forensic_demo_"+secrets.token_hex(5)
 env=dict(os.environ,PGHOST=v["DB_HOST"],PGUSER=v["DB_USER"],PGPORT=v.get("DB_PORT","5432"),PGPASSWORD=v["DB_PASSWORD"])
 def connect(db):
     return psycopg2.connect(dbname=db,user=env["PGUSER"],host=env["PGHOST"],port=env["PGPORT"],password=env["PGPASSWORD"])
+def demo_path(value):
+    backend = src / "backend"
+    root = backend / "uploads/evidence"
+    raw = Path(value)
+    if ".." in raw.parts:
+        raise ValueError("parent traversal")
+    if raw.parts[:3] == ("backend", "uploads", "evidence"):
+        raw = raw.relative_to("backend")
+    candidate = backend / raw
+    if candidate == root or not candidate.is_relative_to(root):
+        raise ValueError("outside registered upload directory")
+    if candidate.resolve() != candidate:
+        raise ValueError("symbolic link")
+    if candidate.exists() and not candidate.is_file():
+        raise ValueError("not a regular file")
+    return str(candidate.relative_to(backend))
+
+
+def inspect_paths(cursor, *, cloned=False):
+    for table in ("evidence", "evidence_registration_journal"):
+        cursor.execute(f"SELECT evidence_id, storage_path FROM {table} WHERE storage_path IS NOT NULL")
+        changed = 0
+        for eid, original in cursor.fetchall():
+            try:
+                relative = demo_path(original)
+            except (ValueError, RuntimeError, OSError) as error:
+                raise SystemExit(f"Blocked {table} ID {eid!r}: {error}") from None
+            if original != relative:
+                changed += 1
+                if cloned:
+                    cursor.execute(f"UPDATE {table} SET storage_path=%s WHERE evidence_id=%s AND storage_path=%s",
+                                   (relative, eid, original))
+                    if cursor.rowcount != 1:
+                        raise RuntimeError("Unexpected path update count")
+        print(table, "normalized in copy" if cloned else "paths to normalize", changed)
+
+
 c=connect(v["DB_NAME"])
 with c.cursor() as q:
     q.execute("select engine_version,analysis_schema_version,recorded_at from ai_analysis limit 0")
     q.execute("""select exists(select 1 from evidence_registration_journal where registration_status <> 'completed')
                  or exists(select 1 from custody_transaction_journal where transaction_status <> 'completed')""")
     if q.fetchone()[0]: raise SystemExit("Pending journals need review before replay")
-    q.execute("select storage_path from evidence where storage_path is not null")
-    for (value,) in q:
-        if Path(value).is_absolute() or ".." in Path(value).parts:
-            raise SystemExit("Review absolute or unsafe evidence paths before copying.")
+    inspect_paths(q)
 c.close()
 subprocess.run(["pg_dump","--format=custom","--file=runtime/state/baseline.dump","--dbname",v["DB_NAME"]],env=env,check=True)
 print("Independent database",new,flush=True)
@@ -35,8 +69,13 @@ Path("runtime/state/database").write_text(new)
 subprocess.run(["pg_restore","--single-transaction","--no-owner","--no-privileges","--dbname",new,"runtime/state/baseline.dump"],env=env,check=True)
 c=connect(new)
 with c.cursor() as q:
+    q.execute("SELECT current_database()")
+    if q.fetchone()[0] != new or new == v["DB_NAME"]:
+        raise SystemExit("Refusing to edit source database")
+    inspect_paths(q, cloned=True)
     q.execute("select count(*) from evidence")
     print("Copied evidence rows",q.fetchone()[0])
+c.commit()
 c.close()
 target=Path("backend/.env")
 target.write_text("")
