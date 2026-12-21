@@ -1,6 +1,6 @@
 """Build an independent database on the same local PostgreSQL cluster."""
 from pathlib import Path
-import os,subprocess,secrets,sys
+import os,subprocess,secrets,sys,json
 from dotenv import dotenv_values,set_key
 import psycopg2
 
@@ -34,6 +34,7 @@ def demo_path(value):
 
 
 def inspect_paths(cursor, *, cloned=False):
+    findings = []
     for table in ("evidence", "evidence_registration_journal"):
         cursor.execute(f"SELECT evidence_id, storage_path FROM {table} WHERE storage_path IS NOT NULL")
         changed = 0
@@ -41,7 +42,13 @@ def inspect_paths(cursor, *, cloned=False):
             try:
                 relative = demo_path(original)
             except (ValueError, RuntimeError, OSError) as error:
-                raise SystemExit(f"Blocked {table} ID {eid!r}: {error}") from None
+                reason = str(error) if isinstance(error, ValueError) else "path validation failed"
+                print(f"REVIEW_REQUIRED {table} ID {eid!r}: {reason}. File unavailable.")
+                # The original database and private baseline dump retain the source reference.
+                # Journal paths are NOT NULL. Use an inert name outside the upload tree.
+                relative = None if table == "evidence" else "unavailable/" + secrets.token_hex(24)
+                findings.append({"table": table, "evidence_id": eid, "reason": reason,
+                                 "status": "REVIEW_REQUIRED", "demo_path": relative})
             if original != relative:
                 changed += 1
                 if cloned:
@@ -49,7 +56,8 @@ def inspect_paths(cursor, *, cloned=False):
                                    (relative, eid, original))
                     if cursor.rowcount != 1:
                         raise RuntimeError("Unexpected path update count")
-        print(table, "normalized in copy" if cloned else "paths to normalize", changed)
+        print(table, "demo path changes", changed)
+    return findings
 
 
 c=connect(v["DB_NAME"])
@@ -72,7 +80,10 @@ with c.cursor() as q:
     q.execute("SELECT current_database()")
     if q.fetchone()[0] != new or new == v["DB_NAME"]:
         raise SystemExit("Refusing to edit source database")
-    inspect_paths(q, cloned=True)
+    findings = inspect_paths(q, cloned=True)
+    with Path("runtime/state/path-review.json").open("x") as report:
+        json.dump(findings, report, indent=2)
+    print("Unavailable references:", len(findings), "see runtime/state/path-review.json")
     q.execute("select count(*) from evidence")
     print("Copied evidence rows",q.fetchone()[0])
 c.commit()
