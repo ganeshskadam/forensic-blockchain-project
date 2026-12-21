@@ -13,7 +13,7 @@ const caseAssignmentRoutes =
 
 const app = express();
 
-app.use(cors());
+app.use(cors({ origin: ["http://127.0.0.1:15173", "http://localhost:5173", "http://127.0.0.1:5173"] }));
 app.use(express.json());
 
 app.use("/api/auth", authRoutes);
@@ -37,6 +37,6 @@ app.get("/", (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
+app.listen(PORT, "127.0.0.1", () => {
   console.log(`Server running on port ${PORT}`);
 });

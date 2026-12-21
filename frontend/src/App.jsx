@@ -1,3 +1,4 @@
+import AnalysisHistory from "./components/AnalysisHistory";
 import ForensicDetails from "./components/ForensicDetails";
 import {
   BrowserRouter,
@@ -1110,6 +1111,14 @@ async function handleVerify(id) {
           </strong>
         </div>
 
+        <p role="note">Local replica · Historical receipts may belong to a previous chain.</p>
+        <AnalysisHistory key={selected.evidence_id} item={selected}
+          refresh={async () => {
+            const { data } = await getEvidence();
+            setEvidence(data);
+            setSelected(old => old?.evidence_id === selected.evidence_id
+              ? data.find(row => row.evidence_id === old.evidence_id) || null : old);
+          }} />
         <ForensicDetails evidence={selected} />
 
         <div className="modal-actions">
@@ -1859,7 +1868,7 @@ function VerificationPage() {
 
             <h2>
               {result.integrity_verified
-                ? "AUTHENTIC"
+                ? "HASH MATCH"
                 : "INTEGRITY WARNING"}
             </h2>
 
@@ -2009,7 +2018,7 @@ function ReportView({ report }) {
 
           <strong>
             {integrity.overall_integrity
-              ? "AUTHENTIC"
+              ? "HASH MATCH"
               : "WARNING"}
           </strong>
 

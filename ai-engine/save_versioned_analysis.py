@@ -163,10 +163,18 @@ def save_versioned_analysis(
             if requested_by is not None:
 
                 cursor.execute("""
-                    SELECT user_id
-                    FROM users
-                    WHERE user_id = %s
-                """, (requested_by,))
+                    SELECT u.user_id
+                    FROM users u JOIN evidence e ON e.evidence_id = %s
+                    WHERE u.user_id = %s AND (
+                        u.role = 'admin' OR (
+                            u.role = 'investigator' AND EXISTS (
+                                SELECT 1 FROM case_assignments ca
+                                WHERE ca.case_id = e.case_id AND ca.user_id = u.user_id
+                            )
+                        )
+                    )
+                    FOR SHARE OF u
+                """, (evidence_id, requested_by))
 
                 if not cursor.fetchone():
                     raise ValueError(

@@ -104,11 +104,12 @@ async function loadAudit() {
 
   function getAuditActionLabel(action) {
     switch (action) {
+      case "verify:integrity_match":
       case "verify:authentic":
         return "HASH MATCH — INTEGRITY VERIFIED";
 
       case "verify:tampered":
-        return "HASH MISMATCH — TAMPERING DETECTED";
+        return "HASH MISMATCH — REVIEW REQUIRED";
 
       case "verify":
         return "EVIDENCE VERIFICATION";
@@ -126,7 +127,7 @@ async function loadAudit() {
       return "tampered";
     }
 
-    if (action === "verify:authentic") {
+    if (["verify:authentic","verify:integrity_match"].includes(action)) {
       return "authentic";
     }
 
@@ -165,7 +166,7 @@ const filteredAudit = auditTrail.filter((log) => {
   const authenticCount =
     auditTrail.filter(
       (log) =>
-        log.action === "verify:authentic"
+        ["verify:authentic","verify:integrity_match"].includes(log.action)
     ).length;
 
 async function generateAuditReport() {
@@ -173,9 +174,9 @@ async function generateAuditReport() {
     return;
   }
 
-  if (reportPassword.length < 6) {
+  if (reportPassword.length < 8 || reportPassword.length > 256) {
     setReportError(
-      "Password must contain at least 6 characters."
+      "Password must contain 8 to 256 characters."
     );
     return;
   }
@@ -365,7 +366,7 @@ async function generateAuditReport() {
 	  log.action === "verify:tampered";
 
 	const authentic =
-	  log.action === "verify:authentic";
+	  ["verify:authentic","verify:integrity_match"].includes(log.action);
 	
 		const reportDownload =
 		  log.action === "audit_report_download";
@@ -432,7 +433,7 @@ className={`audit-table-row ${
   }
 >
   {tampered
-    ? "TAMPERING DETECTED"
+    ? "HASH MISMATCH"
     : authentic
     ? "AUTHENTIC VERIFICATION"
     : reportDownload
@@ -604,10 +605,9 @@ className={`audit-table-row ${
               <strong>
                 {selectedAudit.action ===
                 "verify:tampered"
-                  ? "TAMPERING DETECTED"
-                  : selectedAudit.action ===
-                    "verify:authentic"
-                  ? "AUTHENTIC"
+                  ? "HASH MISMATCH"
+                  : ["verify:authentic","verify:integrity_match"].includes(selectedAudit.action)
+                  ? "HASH MATCH"
                   : selectedAudit.action}
               </strong>
             </div>
@@ -678,7 +678,7 @@ className={`audit-table-row ${
       entry.action === "verify:tampered";
 
     const isAuthentic =
-      entry.action === "verify:authentic";
+      ["verify:authentic","verify:integrity_match"].includes(entry.action);
 
     return (
       <div
@@ -819,7 +819,7 @@ className={`audit-table-row ${
           onChange={(e) =>
             setReportPassword(e.target.value)
           }
-          placeholder="Minimum 6 characters"
+          placeholder="Minimum 8 characters"
           autoComplete="new-password"
         />
       </label>

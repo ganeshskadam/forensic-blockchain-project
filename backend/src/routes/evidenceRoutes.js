@@ -86,4 +86,9 @@ router.post(
   evidenceController.verifyEvidence
 );
 
+const analysis = require("../services/analysisHistory");
+const readers = [verifyToken, requireRole("investigator", "admin"), requireCaseAccess];
+router.get("/:id/analyses", ...readers, analysis.list);
+router.post("/:id/analyses", ...readers, analysis.repeat);
+
 module.exports = router;

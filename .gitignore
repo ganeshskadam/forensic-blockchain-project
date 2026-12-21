@@ -65,3 +65,8 @@ Thumbs.db
 # Local forensic snapshots
 /ai-engine/tmp/
 /ai-engine/snapshots/
+
+# Private persistent demo data
+/runtime/state/
+/runtime/backups/
+/backend/quarantine/

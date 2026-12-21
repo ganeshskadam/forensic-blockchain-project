@@ -10,7 +10,9 @@ const RPC_URL = process.env.BLOCKCHAIN_RPC_URL;
 const CONTRACT_ADDRESS = process.env.CONTRACT_ADDRESS;
 const PRIVATE_KEY = process.env.PRIVATE_KEY;
 
-const artifactPath = path.join(
+const artifactPath = RPC_URL === "http://127.0.0.1:18545"
+  ? path.join(__dirname, "../../runtime/state/contract.json")
+  : path.join(
   __dirname,
   "../../blockchain/ignition/deployments/chain-31337/artifacts/EvidenceRegistrationModule#EvidenceRegistration.json"
 );
@@ -20,6 +22,7 @@ const artifact = JSON.parse(
 );
 
 const provider = new ethers.JsonRpcProvider(RPC_URL);
+provider.pollingInterval = 300;
 
 // Account #0 signer
 const baseWallet = new ethers.Wallet(
