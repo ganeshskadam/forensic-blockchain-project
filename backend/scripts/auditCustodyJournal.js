@@ -178,6 +178,7 @@ async function audit() {
                 );
 
                 const custody = custodyResult.rows[0];
+                journal.auditDbTx = custody?.blockchain_tx_hash;
 
                 if (!custody) {
                     throw new Error(
@@ -366,11 +367,23 @@ async function audit() {
                 issues.push(error.message);
             }
 
+            let replayVerified = false;
+            if (issues.length) {
+                try {
+                    replayVerified = await require("./verifyJournalReplay")(
+                        journal, issues, contract, provider, initialBlock, true
+                    );
+                } catch {
+                    issues.push("replay_proof_unavailable");
+                }
+            }
+
             const passed =
                 Object.values(checks)
                     .filter(Boolean).length;
 
             results.push({
+                replay: replayVerified ? "REPLAY_VERIFIED" : "UNVERIFIED_OR_NATIVE",
 
                 request_id: journal.request_id,
 
@@ -509,12 +522,15 @@ async function audit() {
 
         if (
             journals.rowCount === 0 ||
-            review.length > 0 ||
+            review.some(row => row.replay !== "REPLAY_VERIFIED") ||
             Object.values(systemChecks).some(
                 value => !value
             )
         ) {
             process.exitCode = 1;
+        } else if (review.length) {
+            console.log("REVIEW_REQUIRED: replica events verified, historical findings retained.");
+            process.exitCode = 2;
         }
 
         console.log("\nAudit completed.");
