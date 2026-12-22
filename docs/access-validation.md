@@ -11,7 +11,7 @@ The database permits four role names. Admins and investigators use the main inte
 | Record or verify custody | Yes | Assigned cases | No |
 | Master audit and encrypted evidence report | Yes | No | No |
 
-Public registration creates investigators. Admins can create reviewer accounts in Users and assign them in Assign Cases. Legal staff have read-only review access. Both reviewers see the registered digest and selected custody fields. Neither gets the raw files or admin report endpoint.
+Public registration creates investigators. Admins can create all four roles under Users → Create user. Administrators have access to every case. For the other roles, admins can create accounts and assign them in Assign Cases. Legal staff have read-only review access. Both reviewers see the registered digest and selected custody fields. Neither gets the raw files or admin report endpoint.
 
 Run `node --test runtime/test_*.cjs` from the installed demo. Route tests stub controllers. They verify middleware placement and role decisions. The session test simulates HTTP errors.
 

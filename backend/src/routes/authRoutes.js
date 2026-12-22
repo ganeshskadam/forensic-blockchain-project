@@ -11,6 +11,7 @@ router.post("/login", authController.login);
 router.post("/reviewers", verifyToken, requireRole("admin"), authController.createReviewer);
 
 // Admin only
+router.post("/users", verifyToken, requireRole("admin"), authController.createManagedUser);
 router.get(
   "/users",
   verifyToken,

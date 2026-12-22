@@ -2,17 +2,24 @@ import { useEffect, useState } from "react";
 import api from "../api/axiosClient";
 import AnalysisHistory from "./AnalysisHistory";
 
-export function ReviewerForm({ reload }) {
+export function UserForm({ reload }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function create(event) {
     event.preventDefault();
     const form = event.currentTarget;
+    if (busy) return;
+    const account = Object.fromEntries(new FormData(form));
+    if (account.role === "admin" && !window.confirm(
+      "Grant " + account.email + " administrator access to all cases and user management?"
+    )) return;
+    setMessage("");
     setBusy(true);
     try {
-      await api.post("/auth/reviewers", Object.fromEntries(new FormData(form)));
+      await api.post("/auth/users", account);
       form.reset();
-      setMessage("Account created. Open Assign Cases to grant access.");
+      setMessage(account.role === "admin" ? "Administrator account created."
+        : "Account created. Open Assign Cases to grant access.");
       await reload();
     } catch (error) {
       setMessage(error.response?.data?.error || "Unable to create account.");
@@ -20,20 +27,23 @@ export function ReviewerForm({ reload }) {
       setBusy(false);
     }
   }
-  return <details className="panel" style={{padding:20, marginBottom:20}}>
-    <summary>Create a reviewer account</summary>
+  return <section className="panel" style={{padding:20, marginBottom:20}}>
+    <h2>Create user</h2>
     <form onSubmit={create} style={{display:"grid", gap:14, marginTop:16}}>
       <label>Full name<input name="full_name" required maxLength={150}/></label>
       <label>Email<input name="email" type="email" required maxLength={150}/></label>
       <label>Password<input name="password" type="password" autoComplete="new-password" required minLength={8}/></label>
-      <label>Access<select name="role">
+      <label>Role<select name="role" required defaultValue="">
+        <option value="" disabled>Select a role</option>
+        <option value="investigator">Investigator</option>
         <option value="legal_staff">Legal staff · Read only</option>
         <option value="forensic_analyst">Forensic analyst · Can repeat screening</option>
+        <option value="admin">Administrator · Full access</option>
       </select></label>
       <button className="primary-button" disabled={busy}>Create account</button>
       <span role="status">{message}</span>
     </form>
-  </details>;
+  </section>;
 }
 
 export function ReviewDesk({user, logout}) {

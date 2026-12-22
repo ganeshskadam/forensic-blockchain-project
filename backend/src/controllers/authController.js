@@ -5,6 +5,14 @@ const pool = require("../db");
 // Register a new user
 exports.register = (req, res) => createUser(req, res, "investigator");
 
+exports.createManagedUser = (req, res) => {
+  const role = req.body?.role;
+  if (!["investigator", "forensic_analyst", "legal_staff", "admin"].includes(role)) {
+    return res.status(400).json({error: "Choose a valid user role"});
+  }
+  return createUser(req, res, role);
+};
+
 exports.createReviewer = (req, res) => {
   const role = req.body?.role;
   if (!["forensic_analyst", "legal_staff"].includes(role)) {

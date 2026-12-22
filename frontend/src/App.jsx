@@ -1,4 +1,4 @@
-import { ReviewDesk, ReviewerForm } from "./components/ReviewDesk";
+import { ReviewDesk, UserForm } from "./components/ReviewDesk";
 import AnalysisHistory from "./components/AnalysisHistory";
 import ForensicDetails from "./components/ForensicDetails";
 import {
@@ -2205,6 +2205,7 @@ function ReportView({ report }) {
    ========================================================= */
 
 function UsersPage() {
+  const [creating, setCreating] = useState(false);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -2233,11 +2234,19 @@ function UsersPage() {
       <PageHeader
         eyebrow="FORENSIC CORE"
         title="User Management"
-        description="Authorized investigators and system roles."
+        description="Manage accounts and system roles."
+        action={<button className="primary-button" aria-expanded={creating}
+          onClick={() => setCreating(open => !open)}>
+          {creating ? "Close form" : "+ Create user"}
+        </button>}
       />
-      <ReviewerForm reload={loadUsers} />
+      {creating && <UserForm reload={loadUsers} />}
 
-      <div className="stats-grid">
+      <div className="stats-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
+        <StatCard icon={Activity} label="FORENSIC ANALYSTS"
+          value={users.filter(u => u.role === "forensic_analyst").length} />
+        <StatCard icon={UsersRound} label="LEGAL STAFF"
+          value={users.filter(u => u.role === "legal_staff").length} />
 
         <StatCard
           icon={UsersRound}
@@ -2806,7 +2815,7 @@ function AppRoutes() {
 
         <Route
           path="/users"
-          element={<UsersPage />}
+          element={<ProtectedRoute adminOnly><UsersPage /></ProtectedRoute>}
         />
 
         <Route

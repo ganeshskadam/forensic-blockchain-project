@@ -46,3 +46,27 @@ test("review list uses authenticated assignment and excludes private fields",asy
   assert.doesNotMatch(sql,/storage_path|notes|email/);
   assert.deepEqual(res.data,[]);
 });
+test("POST users is admin-only and permits exactly the four supported roles", async () => {
+  const router = require("../backend/src/routes/authRoutes");
+  const route = router.stack.find(({route}) => route.path === "/users" && route.methods.post).route;
+  const [verify, gate, create] = route.stack.map(layer => layer.handle);
+  assert.equal(verify,require("../backend/src/middleware/authMiddleware").verifyToken);
+  const body = {full_name:"Demo",email:"demo@example.invalid",password:"synthetic-test-only"};
+  for (const role of ["investigator","legal_staff","forensic_analyst","admin"]) {
+    const result = response();
+    gate({user:{role}},result,()=>result.status(200));
+    assert.equal(result.code,role === "admin" ? 200 : 403);
+    const created = response();
+    await create({body:{...body,role}},created);
+    assert.equal(created.code,201);
+    assert.equal(created.data.role,role);
+  }
+  for (const role of [undefined, "superuser", ["admin"]]) {
+    const res = response();
+    await create({body:{...body,role}},res);
+    assert.equal(res.code,400);
+  }
+  const signup = response();
+  await auth.register({body:{...body,role:"admin"}},signup);
+  assert.equal(signup.data.role,"investigator");
+});
