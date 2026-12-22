@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import api from "../api/axiosClient";
 
-export default function AnalysisHistory({item,refresh}) {
-  const url = "/evidence/"+encodeURIComponent(item.evidence_id)+"/analyses";
+export default function AnalysisHistory({item,refresh,review=false,readOnly=false}) {
+  const url = "/evidence/"+encodeURIComponent(item.evidence_id)+(review ? "/review-history" : "/analyses");
   const [rows,setRows] = useState(null);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
@@ -28,8 +28,8 @@ export default function AnalysisHistory({item,refresh}) {
   return <section style={{overflowWrap:"anywhere",padding:"1rem 0"}}>
     <h3>Screening history</h3>
     <p>Rule-based checks. A low score cannot establish authenticity.</p>
-    <button type="button" className="ghost-button" disabled={busy || !rows} onClick={repeat}>
-      {busy ? "Processing…" : "Run screening again"}</button>
+    {!readOnly && <button type="button" className="ghost-button" disabled={busy || !rows} onClick={repeat}>
+      {busy ? "Processing…" : "Run screening again"}</button>}
     <span role="status"> {message}</span>
     {rows?.length>=2 && <p>Latest: {rows[0].ai_result} (risk {rows[0].score ?? "unknown"}) · Previous: {rows[1].ai_result} (risk {rows[1].score ?? "unknown"})</p>}
     {rows?.length===0 && <p>No saved results.</p>}

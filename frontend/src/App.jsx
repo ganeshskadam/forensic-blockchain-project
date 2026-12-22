@@ -1,3 +1,4 @@
+import { ReviewDesk, ReviewerForm } from "./components/ReviewDesk";
 import AnalysisHistory from "./components/AnalysisHistory";
 import ForensicDetails from "./components/ForensicDetails";
 import {
@@ -2234,6 +2235,7 @@ function UsersPage() {
         title="User Management"
         description="Authorized investigators and system roles."
       />
+      <ReviewerForm reload={loadUsers} />
 
       <div className="stats-grid">
 
@@ -2370,7 +2372,7 @@ function AssignmentsPage() {
       setUsers(
         (usersRes.data || []).filter(
           user =>
-            user.role === "investigator"
+            ["investigator","forensic_analyst","legal_staff"].includes(user.role)
         )
       );
     } catch (err) {
@@ -2424,7 +2426,7 @@ await assignCase(
       <PageHeader
         eyebrow="FORENSIC CORE"
         title="Case Assignments"
-        description="Assign investigations to authorized investigators."
+        description="Assign cases to investigators, analysts or legal staff."
       />
 
       <section className="panel">
@@ -2468,7 +2470,7 @@ await assignCase(
           </div>
 
           <div>
-            <label>INVESTIGATOR</label>
+            <label>CASE MEMBER</label>
 
             <select
               value={userId}
@@ -2478,7 +2480,7 @@ await assignCase(
               required
             >
               <option value="">
-                Select investigator
+                Select case member
               </option>
 
               {users.map(user => (
@@ -2486,7 +2488,7 @@ await assignCase(
                   key={user.user_id}
                   value={user.user_id}
                 >
-                  {user.full_name}
+                  {user.full_name} · {user.role}
                 </option>
               ))}
             </select>
@@ -2512,7 +2514,7 @@ await assignCase(
             <EmptyState
               icon={UsersRound}
               title="NO ASSIGNMENTS"
-              description="This case has no assigned investigators."
+              description="This case has no assigned members."
             />
           ) : (
             <div className="assignment-list">
@@ -2534,7 +2536,7 @@ await assignCase(
                     </strong>
 
                     <span>
-                      {item.email}
+                      {item.email} · {item.role}
                     </span>
                   </div>
 
@@ -2749,6 +2751,10 @@ function formatBytes(bytes) {
    ========================================================= */
 
 function AppRoutes() {
+  const { user, logoutUser } = useAuth();
+  if (["forensic_analyst", "legal_staff"].includes(user?.role)) {
+    return <ReviewDesk key={user.user_id} user={user} logout={logoutUser} />;
+  }
   return (
     <Routes>
 

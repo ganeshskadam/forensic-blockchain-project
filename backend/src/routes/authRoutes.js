@@ -8,6 +8,8 @@ const { requireRole } = require("../middleware/roleMiddleware");
 router.post("/register", authController.register);
 router.post("/login", authController.login);
 
+router.post("/reviewers", verifyToken, requireRole("admin"), authController.createReviewer);
+
 // Admin only
 router.get(
   "/users",

@@ -31,7 +31,9 @@ test("case, evidence and custody routes enforce the configured roles", () => {
       assert.equal(handlers[0], verifyToken, label);
       const adminOnly = (name === "cases" && route.methods.post) ||
         ["/audit/all", "/:id/audit-report"].includes(route.path);
-      if (name === "custody" || (name === "evidence" && !adminOnly &&
+      const reviewList = route.path === "/review/assigned";
+      const history = route.path === "/:id/review-history";
+      if (name === "custody" || (name === "evidence" && !adminOnly && !reviewList &&
           !(route.path === "/" && route.methods.get))) {
         assert.ok(handlers.slice(2,-1).includes(requireCaseAccess), label);
       }
@@ -39,7 +41,9 @@ test("case, evidence and custody routes enforce the configured roles", () => {
         let status;
         const res = {status(n){status=n; return this},json(){}};
         handlers[1]({user:{role}},res,()=>{status=200});
-        const allow = role === "admin" || (role === "investigator" && !adminOnly);
+        const allow = reviewList || history
+          ? role === "forensic_analyst" || (role === "legal_staff" && route.methods.get)
+          : role === "admin" || (role === "investigator" && !adminOnly);
         assert.equal(status, allow ? 200 : 403, label + " " + role);
       }
     }

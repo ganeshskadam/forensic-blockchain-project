@@ -3,11 +3,20 @@ const jwt = require("jsonwebtoken");
 const pool = require("../db");
 
 // Register a new user
-exports.register = async (req, res) => {
+exports.register = (req, res) => createUser(req, res, "investigator");
+
+exports.createReviewer = (req, res) => {
+  const role = req.body?.role;
+  if (!["forensic_analyst", "legal_staff"].includes(role)) {
+    return res.status(400).json({error:"Choose an analyst or legal staff account"});
+  }
+  return createUser(req, res, role);
+};
+
+async function createUser(req, res, role) {
   const { full_name, email, password } = req.body || {};
 
-  // Public registration can only create investigator accounts
-  const role = "investigator";
+
 
   // Validate required fields
   if (
@@ -68,7 +77,7 @@ exports.register = async (req, res) => {
     // Hash password
     const password_hash = await bcrypt.hash(password, 10);
 
-    // Create investigator
+    // Only the admin endpoint can supply a reviewer role
     const result = await pool.query(
       `INSERT INTO users
        (full_name, email, password_hash, role)
