@@ -23,12 +23,18 @@ Record historical receipt discrepancies separately from new transactions. Preser
 
 ## Full-access account approval
 
-Stop the demo. From the installed demo directory run
-`./forensic-ai/bin/python3 runtime/admin_answer.py` in a private terminal.
-Enter the existing administrator's numeric ID. Save the random 128-bit
-answer in a password manager. Restart the demo. Only a digest is stored
-in backend/.env. Repeat setup to rotate a lost answer. Anyone who controls
-the host configuration can replace this value. Protect offline backups too.
+Open Users → Admin security and enter your administrator password.
+To rotate an existing code, also enter the old code. Generate a code,
+save it privately, then confirm and activate within five minutes.
+Activation takes effect immediately. Only a digest is stored in backend/.env.
+The previous code stays active until replacement. Do not share the code
+or screenshots of it. The demo runs a single local Express process.
+
+For lost-code recovery only, stop the demo and run
+`./forensic-ai/bin/python3 runtime/admin_answer.py` in a private terminal
+on the trusted host. Enter the existing administrator ID and restart
+the demo after rotation. Anyone controlling the host configuration can
+replace this value. Protect offline backups too.
 
 Only new administrator creation requires this answer and the acting
 administrator's password. Five failed attempts in a 15-minute window

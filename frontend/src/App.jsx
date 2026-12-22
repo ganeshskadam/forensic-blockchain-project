@@ -1,3 +1,4 @@
+import AdminSecurity from "./components/AdminSecurity";
 import { ReviewDesk, UserForm } from "./components/ReviewDesk";
 import AnalysisHistory from "./components/AnalysisHistory";
 import ForensicDetails from "./components/ForensicDetails";
@@ -2206,6 +2207,7 @@ function ReportView({ report }) {
 
 function UsersPage() {
   const [creating, setCreating] = useState(false);
+  const [security,setSecurity] = useState(false);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -2235,11 +2237,17 @@ function UsersPage() {
         eyebrow="FORENSIC CORE"
         title="User Management"
         description="Manage accounts and system roles."
-        action={<button className="primary-button" aria-expanded={creating}
-          onClick={() => setCreating(open => !open)}>
+        action={<div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
+          <button className="ghost-button" aria-expanded={security}
+            onClick={() => {setCreating(false); setSecurity(open => !open);}}>
+            {security ? "Close security" : "Admin security"}
+          </button>
+          <button className="primary-button" aria-expanded={creating}
+          onClick={() => {setSecurity(false); setCreating(open => !open);}}>
           {creating ? "Close form" : "+ Create user"}
-        </button>}
+        </button></div>}
       />
+      {security && <AdminSecurity />}
       {creating && <UserForm reload={loadUsers} />}
 
       <div className="stats-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>

@@ -17,6 +17,9 @@ backend/src/controllers/caseAssignmentController.js
 backend/src/routes/authRoutes.js
 backend/src/routes/evidenceRoutes.js
 backend/src/services/reviewList.js
+backend/src/services/adminCode.js
+frontend/src/components/AdminSecurity.jsx
+runtime/test_approval.cjs
 frontend/src/App.jsx
 frontend/src/components/AnalysisHistory.jsx
 frontend/src/components/ReviewDesk.jsx

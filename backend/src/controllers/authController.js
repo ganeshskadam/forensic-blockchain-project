@@ -7,16 +7,59 @@ exports.register = (req, res) => createUser(req, res, "investigator");
 
 const { createHash, timingSafeEqual } = require("node:crypto");
 const attempts = new Map();
+const pending = new Map();
+const persistCode = require("../services/adminCode");
+const hash = value => createHash("sha256").update(value).digest("hex");
+const configured = id => process.env["ADMIN_APPROVAL_" + id] !== undefined;
 
-async function approveAdmin(req, res) {
+exports.codeStatus = (req,res) => {
+  res.set("Cache-Control","no-store").json({configured:configured(req.user.user_id)});
+};
+
+exports.prepareCode = async (req,res) => {
+  res.set("Cache-Control","no-store");
+  const id = req.user.user_id;
+  const previous = process.env["ADMIN_APPROVAL_" + id];
+  try {
+    if (!await approveAdmin(req,res,true)) return;
+    const code = require("node:crypto").randomBytes(16).toString("hex");
+    pending.set(id,{previous,digest:hash(code),expires:Date.now()+300000,
+      session:hash(req.headers.authorization)});
+    return res.json({code});
+  } catch {
+    return res.status(503).json({error:"Unable to verify your account."});
+  }
+};
+
+exports.activateCode = (req,res) => {
+  res.set("Cache-Control","no-store");
+  const id = req.user.user_id;
+  const entry = pending.get(id);
+  const code = req.body?.code;
+  if (!entry || entry.expires <= Date.now() || typeof code !== "string" ||
+      entry.session !== hash(req.headers.authorization || "") ||
+      !timingSafeEqual(Buffer.from(hash(code),"hex"), Buffer.from(entry.digest,"hex"))) {
+    return res.status(409).json({error:"Code expired or replaced. Generate a new code."});
+  }
+  pending.delete(id);
+  try {
+    persistCode(id,entry.previous,entry.digest);
+    return res.json({configured:true});
+  } catch {
+    return res.status(409).json({error:"Could not save approval code. Check configuration and refresh."});
+  }
+};
+
+async function approveAdmin(req, res, setup = false) {
   const id = req.user?.user_id;
   if (req.user?.role !== "admin" || !Number.isInteger(id)) {
     res.status(403).json({error:"Administrator required"});
     return false;
   }
   const digest = process.env["ADMIN_APPROVAL_" + id];
-  if (!/^[a-f0-9]{64}$/.test(digest || "")) {
-    res.status(503).json({error:"Set up your admin approval answer on the demo host first."});
+  const firstSetup = setup && digest === undefined;
+  if (!firstSetup && !/^[a-f0-9]{64}$/.test(digest || "")) {
+    res.status(503).json({error:"Open Admin security and set up your approval code first."});
     return false;
   }
   const now = Date.now();
@@ -30,14 +73,14 @@ async function approveAdmin(req, res) {
     return false;
   }
   limit.count++;
-  const {currentPassword, approvalAnswer} = req.body;
+  const {currentPassword, approvalAnswer} = req.body || {};
   const {rows} = await pool.query(
     "SELECT password_hash FROM users WHERE user_id=$1 AND role='admin'", [id]);
   const passwordOK = rows.length === 1 && typeof currentPassword === "string" &&
     await bcrypt.compare(currentPassword, rows[0].password_hash);
-  const answerOK = typeof approvalAnswer === "string" && timingSafeEqual(
+  const answerOK = firstSetup || typeof approvalAnswer === "string" && timingSafeEqual(
     createHash("sha256").update(approvalAnswer.trim()).digest(), Buffer.from(digest,"hex"));
-  if (!passwordOK || !answerOK) {
+  if (!passwordOK || !answerOK || digest !== process.env["ADMIN_APPROVAL_" + id]) {
     res.status(403).json({error:"Admin verification failed."});
     return false;
   }

@@ -54,7 +54,7 @@ export function UserForm({ reload }) {
         <label>What is your private administrator approval code?
           <input type="password" name="approvalAnswer" required autoComplete="off" spellCheck={false}/>
         </label>
-        <small>Use the code generated for your own account on the demo host.</small>
+        <small>Manage your personal approval code in Users → Admin security.</small>
       </fieldset>}
       <button className="primary-button" disabled={busy}>Create account</button>
       <span role="status">{message}</span>
