@@ -1,7 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const mock=(name,exports)=>require.cache[require.resolve(name)]={exports};
+const mock=(name,exports)=>require.cache[require.resolve(name)]={loaded:true,exports};
 mock("../backend/src/db",{query:async sql=>{
  if(sql.includes("FROM evidence"))return {rows:[{evidence_id:"demo-report-test",file_name:"sample.txt",sha256_hash:"a".repeat(64),uploaded_at:new Date()}]};
  if(sql.includes("FROM ai_analysis"))return {rows:[{analysis_id:1,ai_result:"REVIEW_REQUIRED",engine_version:"2.0.0",analysis_details:{risk_score:42}}]};

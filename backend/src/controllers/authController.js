@@ -3,11 +3,121 @@ const jwt = require("jsonwebtoken");
 const pool = require("../db");
 
 // Register a new user
-exports.register = async (req, res) => {
+exports.register = (req, res) => createUser(req, res, "investigator");
+
+const { createHash, timingSafeEqual } = require("node:crypto");
+const attempts = new Map();
+const pending = new Map();
+const persistCode = require("../services/adminCode");
+const hash = value => createHash("sha256").update(value).digest("hex");
+const configured = id => process.env["ADMIN_APPROVAL_" + id] !== undefined;
+
+exports.codeStatus = (req,res) => {
+  res.set("Cache-Control","no-store").json({configured:configured(req.user.user_id)});
+};
+
+exports.prepareCode = async (req,res) => {
+  res.set("Cache-Control","no-store");
+  const id = req.user.user_id;
+  const previous = process.env["ADMIN_APPROVAL_" + id];
+  try {
+    if (!await approveAdmin(req,res,true)) return;
+    const code = require("node:crypto").randomBytes(16).toString("hex");
+    pending.set(id,{previous,digest:hash(code),expires:Date.now()+300000,
+      session:hash(req.headers.authorization)});
+    return res.json({code});
+  } catch {
+    return res.status(503).json({error:"Unable to verify your account."});
+  }
+};
+
+exports.activateCode = (req,res) => {
+  res.set("Cache-Control","no-store");
+  const id = req.user.user_id;
+  const entry = pending.get(id);
+  const code = req.body?.code;
+  if (!entry || entry.expires <= Date.now() || typeof code !== "string" ||
+      entry.session !== hash(req.headers.authorization || "") ||
+      !timingSafeEqual(Buffer.from(hash(code),"hex"), Buffer.from(entry.digest,"hex"))) {
+    return res.status(409).json({error:"Code expired or replaced. Generate a new code."});
+  }
+  pending.delete(id);
+  try {
+    persistCode(id,entry.previous,entry.digest);
+    return res.json({configured:true});
+  } catch {
+    return res.status(409).json({error:"Could not save approval code. Check configuration and refresh."});
+  }
+};
+
+async function approveAdmin(req, res, setup = false) {
+  const id = req.user?.user_id;
+  if (req.user?.role !== "admin" || !Number.isInteger(id)) {
+    res.status(403).json({error:"Administrator required"});
+    return false;
+  }
+  const digest = process.env["ADMIN_APPROVAL_" + id];
+  const firstSetup = setup && digest === undefined;
+  if (!firstSetup && !/^[a-f0-9]{64}$/.test(digest || "")) {
+    res.status(503).json({error:"Open Admin security and set up your approval code first."});
+    return false;
+  }
+  const now = Date.now();
+  let limit = attempts.get(id);
+  if (!limit || now >= limit.until) {
+    limit = {count:0, until:now + 15 * 60 * 1000};
+    attempts.set(id,limit);
+  }
+  if (limit.count >= 5) {
+    res.status(429).json({error:"Too many verification attempts. Try again in 15 minutes."});
+    return false;
+  }
+  limit.count++;
+  const {currentPassword, approvalAnswer} = req.body || {};
+  const {rows} = await pool.query(
+    "SELECT password_hash FROM users WHERE user_id=$1 AND role='admin'", [id]);
+  const passwordOK = rows.length === 1 && typeof currentPassword === "string" &&
+    await bcrypt.compare(currentPassword, rows[0].password_hash);
+  const answerOK = firstSetup || typeof approvalAnswer === "string" && timingSafeEqual(
+    createHash("sha256").update(approvalAnswer.trim()).digest(), Buffer.from(digest,"hex"));
+  if (!passwordOK || !answerOK || digest !== process.env["ADMIN_APPROVAL_" + id]) {
+    res.status(403).json({error:"Admin verification failed."});
+    return false;
+  }
+  attempts.delete(id);
+  return true;
+}
+
+exports.createManagedUser = async (req, res) => {
+  const role = req.body?.role;
+  if (!["investigator", "forensic_analyst", "legal_staff", "admin"].includes(role)) {
+    return res.status(400).json({error: "Choose a valid user role"});
+  }
+  if (role === "admin") {
+    try {
+      if (!await approveAdmin(req, res)) return;
+    } catch {
+      return res.status(503).json({error:"Admin verification unavailable"});
+    }
+    if (req.body.password === req.body.currentPassword || req.body.password === req.body.approvalAnswer.trim()) {
+      return res.status(400).json({error:"Use a separate password for the new administrator."});
+    }
+  }
+  return createUser(req, res, role);
+};
+
+exports.createReviewer = (req, res) => {
+  const role = req.body?.role;
+  if (!["forensic_analyst", "legal_staff"].includes(role)) {
+    return res.status(400).json({error:"Choose an analyst or legal staff account"});
+  }
+  return createUser(req, res, role);
+};
+
+async function createUser(req, res, role) {
   const { full_name, email, password } = req.body || {};
 
-  // Public registration can only create investigator accounts
-  const role = "investigator";
+
 
   // Validate required fields
   if (
@@ -68,7 +178,7 @@ exports.register = async (req, res) => {
     // Hash password
     const password_hash = await bcrypt.hash(password, 10);
 
-    // Create investigator
+    // Only the admin endpoint can supply a reviewer role
     const result = await pool.query(
       `INSERT INTO users
        (full_name, email, password_hash, role)

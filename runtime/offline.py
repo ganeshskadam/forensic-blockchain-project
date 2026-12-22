@@ -25,10 +25,13 @@ def conn():
     return psycopg2.connect(dbname=cfg["DB_NAME"],host=env["PGHOST"],port=env["PGPORT"],user=env["PGUSER"],password=env["PGPASSWORD"])
 def backup():
     if not (state/"imported").is_file(): raise SystemExit("Complete import first")
+    baseline=state/"baseline.dump"
+    if baseline.is_symlink() or not baseline.is_file() or not baseline.stat().st_size:
+        raise SystemExit("Missing historical baseline. Recover the original baseline.dump before backup.")
     out=Path.home()/("forensic-demo-backup-"+time.strftime("%Y%m%d-%H%M%S"))
     out.mkdir(mode=0o700)
     subprocess.run(["pg_dump","-Fc","-f",str(out/"database.dump"),cfg["DB_NAME"]],env=env,check=True)
-    shutil.copytree(state,out/"state",ignore=shutil.ignore_patterns("run.lock","ready","baseline.dump"))
+    shutil.copytree(state,out/"state",ignore=shutil.ignore_patterns("run.lock","ready"))
     shutil.copy2("backend/.env",out/"backend.env")
     shutil.copytree("backend/uploads",out/"uploads")
     if Path("backend/quarantine").exists(): shutil.copytree("backend/quarantine",out/"quarantine")
@@ -45,6 +48,8 @@ def verify_backup(out):
         path=out/name
         if not path.resolve().is_relative_to(out) or path.is_symlink() or digest(path)!=h:
             raise SystemExit("Backup digest mismatch")
+    if "state/baseline.dump" not in files:
+        print("WARNING: legacy backup lacks baseline.dump. Historical journal verification requires the matching original baseline.")
     print("Backup verified",len(files),"files")
 def restore(out):
     verify_backup(out)

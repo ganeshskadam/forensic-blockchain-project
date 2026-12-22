@@ -1,3 +1,6 @@
+import EvidenceName from "./components/EvidenceName";
+import AdminSecurity from "./components/AdminSecurity";
+import { ReviewDesk, UserForm } from "./components/ReviewDesk";
 import AnalysisHistory from "./components/AnalysisHistory";
 import ForensicDetails from "./components/ForensicDetails";
 import {
@@ -780,7 +783,7 @@ async function handleVerify(id) {
                 </div>
 
                 <h3>
-                  {item.file_name}
+                  <EvidenceName name={item.file_name} />
                 </h3>
 
                 <div className="evidence-meta">
@@ -1080,7 +1083,7 @@ async function handleVerify(id) {
         </h2>
 
         <p>
-          {selected.file_name}
+          <EvidenceName name={selected.file_name} />
         </p>
 
         <div className="verification-modal-status">
@@ -2204,6 +2207,8 @@ function ReportView({ report }) {
    ========================================================= */
 
 function UsersPage() {
+  const [creating, setCreating] = useState(false);
+  const [security,setSecurity] = useState(false);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -2232,10 +2237,25 @@ function UsersPage() {
       <PageHeader
         eyebrow="FORENSIC CORE"
         title="User Management"
-        description="Authorized investigators and system roles."
+        description="Manage accounts and system roles."
+        action={<div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
+          <button className="ghost-button" aria-expanded={security}
+            onClick={() => {setCreating(false); setSecurity(open => !open);}}>
+            {security ? "Close security" : "Admin security"}
+          </button>
+          <button className="primary-button" aria-expanded={creating}
+          onClick={() => {setSecurity(false); setCreating(open => !open);}}>
+          {creating ? "Close form" : "+ Create user"}
+        </button></div>}
       />
+      {security && <AdminSecurity />}
+      {creating && <UserForm reload={loadUsers} />}
 
-      <div className="stats-grid">
+      <div className="stats-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
+        <StatCard icon={Activity} label="FORENSIC ANALYSTS"
+          value={users.filter(u => u.role === "forensic_analyst").length} />
+        <StatCard icon={UsersRound} label="LEGAL STAFF"
+          value={users.filter(u => u.role === "legal_staff").length} />
 
         <StatCard
           icon={UsersRound}
@@ -2370,7 +2390,7 @@ function AssignmentsPage() {
       setUsers(
         (usersRes.data || []).filter(
           user =>
-            user.role === "investigator"
+            ["investigator","forensic_analyst","legal_staff"].includes(user.role)
         )
       );
     } catch (err) {
@@ -2424,7 +2444,7 @@ await assignCase(
       <PageHeader
         eyebrow="FORENSIC CORE"
         title="Case Assignments"
-        description="Assign investigations to authorized investigators."
+        description="Assign cases to investigators, analysts or legal staff."
       />
 
       <section className="panel">
@@ -2468,7 +2488,7 @@ await assignCase(
           </div>
 
           <div>
-            <label>INVESTIGATOR</label>
+            <label>CASE MEMBER</label>
 
             <select
               value={userId}
@@ -2478,7 +2498,7 @@ await assignCase(
               required
             >
               <option value="">
-                Select investigator
+                Select case member
               </option>
 
               {users.map(user => (
@@ -2486,7 +2506,7 @@ await assignCase(
                   key={user.user_id}
                   value={user.user_id}
                 >
-                  {user.full_name}
+                  {user.full_name} · {user.role}
                 </option>
               ))}
             </select>
@@ -2512,7 +2532,7 @@ await assignCase(
             <EmptyState
               icon={UsersRound}
               title="NO ASSIGNMENTS"
-              description="This case has no assigned investigators."
+              description="This case has no assigned members."
             />
           ) : (
             <div className="assignment-list">
@@ -2534,7 +2554,7 @@ await assignCase(
                     </strong>
 
                     <span>
-                      {item.email}
+                      {item.email} · {item.role}
                     </span>
                   </div>
 
@@ -2749,6 +2769,10 @@ function formatBytes(bytes) {
    ========================================================= */
 
 function AppRoutes() {
+  const { user, logoutUser } = useAuth();
+  if (["forensic_analyst", "legal_staff"].includes(user?.role)) {
+    return <ReviewDesk key={user.user_id} user={user} logout={logoutUser} />;
+  }
   return (
     <Routes>
 
@@ -2800,7 +2824,7 @@ function AppRoutes() {
 
         <Route
           path="/users"
-          element={<UsersPage />}
+          element={<ProtectedRoute adminOnly><UsersPage /></ProtectedRoute>}
         />
 
         <Route

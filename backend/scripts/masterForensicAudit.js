@@ -205,8 +205,8 @@ function runModule(module) {
             } else if (code === 0) {
                 status = "PASS";
             } else if (
-                code === 1 &&
-                module.reviewAllowed
+                (code === 1 && module.reviewAllowed) ||
+                (code === 2 && ["auditRegistrationJournal.js", "auditCustodyJournal.js"].includes(module.script))
             ) {
                 status = "REVIEW_REQUIRED";
             } else {

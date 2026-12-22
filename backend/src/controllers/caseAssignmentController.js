@@ -54,9 +54,9 @@ exports.assignCase = async (req, res) => {
 
     const user = userResult.rows[0];
 
-    if (user.role !== "investigator") {
+    if (!["investigator","forensic_analyst","legal_staff"].includes(user.role)) {
       return res.status(400).json({
-        error: "Cases can only be assigned to investigators"
+        error: "Select an investigator, analyst or legal reviewer"
       });
     }
 
@@ -71,7 +71,7 @@ exports.assignCase = async (req, res) => {
 
     if (existing.rows.length > 0) {
       return res.status(409).json({
-        error: "Case is already assigned to this investigator"
+        error: "Case is already assigned to this user"
       });
     }
 
@@ -124,7 +124,7 @@ exports.getCaseAssignments = async (req, res) => {
          ca.assignment_id,
          ca.case_id,
          ca.user_id,
-         u.full_name,
+         u.role, u.full_name,
          u.email,
          ca.assigned_by,
          ca.assigned_at
