@@ -9,3 +9,39 @@ test("evidence role policy",()=>{
     assert.equal(status,expected);
   }
 });
+
+test("case, evidence and custody routes enforce the configured roles", () => {
+  // Exercise actual route declarations without invoking a controller or database.
+  const stub = new Proxy({}, {get: () => () => {}});
+  for (const name of ["controllers/casesController","controllers/custodyController",
+    "controllers/evidenceController","services/analysisHistory","db"]) {
+    const id = require.resolve("../backend/src/" + name);
+    require.cache[id] = {loaded:true, exports:stub};
+  }
+  const upload = require.resolve("../backend/src/middleware/uploadMiddleware");
+  require.cache[upload] = {loaded:true, exports:{single:()=>()=>{}}};
+  const {verifyToken} = require("../backend/src/middleware/authMiddleware");
+  const {requireCaseAccess} = require("../backend/src/middleware/caseAccessMiddleware");
+  for (const name of ["cases", "custody", "evidence"]) {
+    const router = require("../backend/src/routes/" + name + "Routes");
+    assert.ok(router.stack.length);
+    for (const {route} of router.stack) {
+      const handlers = route.stack.map(layer => layer.handle);
+      const label = name + " " + Object.keys(route.methods) + " " + route.path;
+      assert.equal(handlers[0], verifyToken, label);
+      const adminOnly = (name === "cases" && route.methods.post) ||
+        ["/audit/all", "/:id/audit-report"].includes(route.path);
+      if (name === "custody" || (name === "evidence" && !adminOnly &&
+          !(route.path === "/" && route.methods.get))) {
+        assert.ok(handlers.slice(2,-1).includes(requireCaseAccess), label);
+      }
+      for (const role of ["admin","investigator","legal_staff","forensic_analyst"]) {
+        let status;
+        const res = {status(n){status=n; return this},json(){}};
+        handlers[1]({user:{role}},res,()=>{status=200});
+        const allow = role === "admin" || (role === "investigator" && !adminOnly);
+        assert.equal(status, allow ? 200 : 403, label + " " + role);
+      }
+    }
+  }
+});
