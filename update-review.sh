@@ -12,6 +12,17 @@ for port in (18545,15000,15173):
             raise SystemExit('Stop the demo before updating.')
 PY
 files=(
+backend/src/middleware/uploadMiddleware.js
+backend/src/services/custodyReferences.js
+frontend/src/components/EvidenceName.jsx
+frontend/src/components/filename.mjs
+frontend/src/components/ReviewDesk.css
+runtime/test_display.cjs
+ai-engine/save_versioned_analysis.py
+ai-engine/run_verified.py
+backend/src/services/forensicAIService.js
+backend/src/services/analysisHistory.js
+runtime/test_pipeline.py
 backend/src/controllers/authController.js
 backend/src/controllers/caseAssignmentController.js
 backend/src/routes/authRoutes.js

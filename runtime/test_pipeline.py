@@ -45,4 +45,47 @@ class Checks(unittest.TestCase):
     def test_preview(self):
         self.assertTrue(v.run_versioned_analysis("test","src")["dry_run"])
         db.commit.assert_not_called()
+
+    def test_access_denied_rolls_back(self):
+        from save_versioned_analysis import ScreeningAccessError
+        self.cur.fetchone.side_effect = [(self.h, "src", 1), None]
+        with self.assertRaises(ScreeningAccessError):
+            self.run_save()
+        db.rollback.assert_called_once()
+        db.commit.assert_not_called()
+        self.assertEqual(self.cur.execute.call_count, 2)
+
+    def test_requester_permissions(self):
+        import sqlite3
+        from save_versioned_analysis import ScreeningAccessError, check_requester
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.executescript("""
+            CREATE TABLE users(user_id INTEGER, role TEXT);
+            CREATE TABLE evidence(evidence_id TEXT, case_id INTEGER);
+            CREATE TABLE case_assignments(user_id INTEGER, case_id INTEGER);
+            INSERT INTO evidence VALUES ('test', 2);
+            INSERT INTO users VALUES (1,'admin'), (2,'investigator'),
+                (3,'forensic_analyst'), (4,'legal_staff'), (5,'forensic_analyst');
+            INSERT INTO case_assignments VALUES (2,2),(3,2),(4,2),(5,1);
+        """)
+        class Cursor:
+            def execute(self,sql,params):
+                # Exercise the same SQL predicate without PostgreSQL row locks.
+                sql = sql.replace("FOR SHARE OF ca","").replace("FOR SHARE OF u","")
+                self.result = conn.execute(sql.replace("%s","?"),params)
+            def fetchone(self):
+                return self.result.fetchone()
+        for uid in (1,2,3):
+            check_requester(Cursor(),"test",uid,"manual_reanalysis")
+        for uid in (4,5,99):
+            with self.assertRaises(ScreeningAccessError):
+                check_requester(Cursor(),"test",uid,"manual_reanalysis")
+        for trigger in ("upload","maintenance","recovery"):
+            with self.assertRaises(ScreeningAccessError):
+                check_requester(Cursor(),"test",3,trigger)
+        conn.execute("DELETE FROM case_assignments WHERE user_id=3")
+        with self.assertRaises(ScreeningAccessError):
+            check_requester(Cursor(),"test",3,"manual_reanalysis")
+
 unittest.main()

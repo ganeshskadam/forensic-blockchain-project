@@ -1,5 +1,5 @@
 const pool = require("../db");
-const { analyzeEvidence } = require("./forensicAIService");
+const { analyzeEvidence, ScreeningError } = require("./forensicAIService");
 const scope = `e.evidence_id=$1 AND ($2='admin' OR EXISTS
   (SELECT 1 FROM case_assignments c WHERE c.case_id=e.case_id AND c.user_id=$3))`;
 const args = req => [req.params.id, req.user.role, req.user.user_id];
@@ -23,7 +23,8 @@ exports.repeat = async (req,res) => {
     const result = await analyzeEvidence(req.params.id,rows[0].storage_path,
       "manual_reanalysis",req.user.user_id);
     res.status(201).json(result.saved);
-  } catch {
+  } catch (err) {
+    if (err instanceof ScreeningError) return res.status(err.status).json({error:err.message});
     res.status(409).json({error:"Analysis unavailable. Refresh history before retrying."});
   }
 };

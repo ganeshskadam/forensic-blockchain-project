@@ -1,3 +1,4 @@
+const custodyReferences = require("./custodyReferences");
 const db = require("../db");
 
 // Limit the review desk to assigned evidence and a custody timeline.
@@ -17,6 +18,7 @@ module.exports = async function reviewList(req, res) {
       WHERE EXISTS (SELECT 1 FROM case_assignments a
                     WHERE a.case_id=e.case_id AND a.user_id=$1)
       ORDER BY e.case_id, e.evidence_id`, [req.user.user_id]);
+    await custodyReferences(rows);
     res.set("Cache-Control", "no-store").json(rows);
   } catch {
     res.status(500).json({error:"Unable to load assigned evidence"});

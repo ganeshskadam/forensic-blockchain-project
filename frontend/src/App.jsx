@@ -1,3 +1,4 @@
+import EvidenceName from "./components/EvidenceName";
 import AdminSecurity from "./components/AdminSecurity";
 import { ReviewDesk, UserForm } from "./components/ReviewDesk";
 import AnalysisHistory from "./components/AnalysisHistory";
@@ -782,7 +783,7 @@ async function handleVerify(id) {
                 </div>
 
                 <h3>
-                  {item.file_name}
+                  <EvidenceName name={item.file_name} />
                 </h3>
 
                 <div className="evidence-meta">
@@ -1082,7 +1083,7 @@ async function handleVerify(id) {
         </h2>
 
         <p>
-          {selected.file_name}
+          <EvidenceName name={selected.file_name} />
         </p>
 
         <div className="verification-modal-status">

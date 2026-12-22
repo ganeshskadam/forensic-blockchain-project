@@ -22,7 +22,7 @@ export default function AnalysisHistory({item,refresh,review=false,readOnly=fals
       setRows((await api.get(url)).data);
       await refresh();
       setMessage("Saved a new screening result.");
-    } catch { setMessage("Unable to confirm the result. Reopen history before retrying."); }
+    } catch (error) { setMessage(error.response?.data?.error || "Unable to confirm the result. Reopen history before retrying."); }
     finally { setBusy(false); }
   }
   return <section style={{overflowWrap:"anywhere",padding:"1rem 0"}}>

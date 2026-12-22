@@ -1,3 +1,5 @@
+import EvidenceName from "./EvidenceName";
+import { suggestedName } from "./filename.mjs";
 import { useEffect, useState } from "react";
 import api from "../api/axiosClient";
 import AnalysisHistory from "./AnalysisHistory";
@@ -62,47 +64,108 @@ export function UserForm({ reload }) {
   </section>;
 }
 
+import { useRef } from "react";
+import { Fingerprint, LogOut, RefreshCw, Search, FolderOpen, Files, History, ShieldAlert, FileText } from "lucide-react";
+import "./ReviewDesk.css";
+
+const digestOK = row => /^[a-f0-9]{64}$/i.test(row.sha256_hash ?? "");
 export function ReviewDesk({user, logout}) {
-  const [rows, setRows] = useState(null);
-  const [error, setError] = useState(false);
-  const [id, setId] = useState("");
+  const [rows, setRows] = useState([]);
+  const [status, setStatus] = useState("loading");
+  const [query,setQuery] = useState("");
+  const [scope,setScope] = useState("");
+  const [id,setId] = useState("");
+  const [tab,setTab] = useState("screen");
+  const pending = useRef();
+  const [revision,setRevision] = useState(0);
   const legal = user.role === "legal_staff";
-  async function load() {
-    setError(false);
+  async function load(){
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    setStatus("loading");
     try {
-      setRows((await api.get("/evidence/review/assigned")).data);
+      const response = await api.get("/evidence/review/assigned",{signal:request.signal});
+      if (!request.signal.aborted) {
+        setRows(response.data);
+        setStatus("ready");
+      }
     } catch {
-      setRows(null);
-      setError(true);
+      if (!request.signal.aborted) {setRows([]);setStatus("error");}
     }
   }
-  useEffect(() => { load(); }, []);
-  const item = rows?.find(row => row.evidence_id === id);
-  return <main style={{maxWidth:960, margin:"auto", padding:"4vh 5vw", overflowWrap:"anywhere"}}>
-    <header style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-      <h1>{legal ? "Legal review" : "Forensic analysis"}</h1>
-      <button className="ghost-button" onClick={logout}>Sign out</button>
-    </header>
-    <p>{legal ? "Read-only access" : "Screening and review"} · Assigned cases only</p>
-    <button className="ghost-button" onClick={load}>Refresh evidence</button>
-    {error ? <p role="alert">Unable to load evidence. Try refreshing.</p> :
-      !rows ? <p>Loading…</p> : rows.length === 0 ? <p>No evidence in your assigned cases.</p> :
-      <label>Evidence<select value={id} onChange={event => setId(event.target.value)}>
-        <option value="">Select a record</option>
-        {rows.map(row => <option key={row.evidence_id} value={row.evidence_id}>
-          Case {row.case_id} · {row.evidence_id} · {row.file_name}
-        </option>)}
-      </select></label>}
-    {item && <article className="panel" style={{padding:24, marginTop:20}}>
-      <h2>{item.file_name}</h2>
-      <p>Registered SHA-256</p><code>{item.sha256_hash || "Unavailable"}</code>
-      <AnalysisHistory key={id} item={item} refresh={load} review readOnly={legal}/>
-      <h3>Custody history</h3>
-      <p>Stored transaction references may belong to a previous local chain.</p>
-      {!item.custody.length && <p>No recorded events.</p>}
-      {item.custody.map(event => <p key={event.id}>
-        {event.action} · {event.at}<br/><code>{event.transaction || "No transaction recorded"}</code>
-      </p>)}
-    </article>}
-  </main>;
+  useEffect(()=>{load();return ()=>pending.current?.abort();},[]);
+  const cases = [...new Set(rows.map(row=>String(row.case_id)))];
+  const filtered = rows.filter(row => (!scope || scope===String(row.case_id)) &&
+    [row.evidence_id,row.file_name,suggestedName(row.file_name),row.sha256_hash].some(value=>String(value??"").toLowerCase().includes(query.trim().toLowerCase())));
+  const item = filtered.find(row=>row.evidence_id===id) ?? filtered[0];
+  const metrics = [
+    [FolderOpen,"Cases with evidence",cases.length],
+    [Files,"Assigned evidence",rows.length],
+    [History,"Custody events",rows.reduce((n,row)=>n+row.custody.length,0)],
+    [ShieldAlert,"Invalid hash format",rows.filter(row=>!digestOK(row)).length]
+  ];
+  return <div className="rd">
+    <aside>
+      <strong><Fingerprint/> FORENSIC CORE</strong>
+      <nav aria-label="Review navigation">
+        <a href="#registry"><Files/>Evidence registry</a>
+        <a href="#record" onClick={()=>setTab("screen")}><FileText/>Screening history</a>
+        <a href="#record" onClick={()=>setTab("custody")}><History/>Custody history</a>
+      </nav>
+      <footer><b>{user.full_name || user.email}</b><small>{legal?"Legal staff":"Forensic analyst"}</small>
+        <button onClick={logout}><LogOut/>Sign out</button>
+      </footer>
+    </aside>
+    <main>
+      <header><div><small>{legal?"Read-only access":"Screening and review"} / Assigned cases</small>
+        <h1>{legal?"Legal review":"Forensic analysis"}</h1></div>
+        <button disabled={status==="loading"} onClick={()=>{setRevision(n=>n+1);load();}}><RefreshCw/>Refresh evidence</button>
+      </header>
+      <div className="rd-metrics">{metrics.map(([Icon,label,n])=>
+        <div key={label}><Icon/><div>{label}<b>{status==="ready"?n:"—"}</b></div></div>)}</div>
+      <section className="rd-grid">
+        <div id="registry">
+          <h2>Evidence registry <span>{filtered.length}</span></h2>
+          <label><Search/><input type="search" aria-label="Search evidence" placeholder="ID, filename or SHA-256" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+          <select aria-label="Filter case" value={scope} onChange={e=>setScope(e.target.value)}>
+            <option value="">All assigned cases</option>
+            {cases.map(c=><option key={c} value={c}>Case {c}</option>)}
+          </select>
+          <div className="rd-list">{filtered.map(row=>
+            <button key={row.evidence_id} aria-pressed={item===row} onClick={()=>setId(row.evidence_id)}>
+              <small>Case {row.case_id} · {row.evidence_id}</small>
+              <b><EvidenceName name={row.file_name}/></b>{!digestOK(row)&&<em>Invalid registered hash</em>}
+            </button>)}</div>
+        </div>
+        <article id="record">
+          {status==="error"?<p role="alert">Unable to load evidence. Try refreshing.</p>:
+            !item?<p role="status">{status==="loading"?"Loading evidence…":!rows.length?"No evidence in your assigned cases.":"No matches. Clear the search or change the case filter."}</p>:
+            <>
+              <small>Case {item.case_id} / {item.evidence_id}</small>
+              <h2><EvidenceName name={item.file_name}/></h2>
+              <p>Registered SHA-256</p><code>{item.sha256_hash || "Missing"}</code>
+              {!digestOK(item)&&<em>Invalid registered SHA-256 format. Screening disabled.</em>}
+              <div className="rd-tabs">
+                <button aria-pressed={tab==="screen"} onClick={()=>setTab("screen")}>Screening</button>
+                <button aria-pressed={tab==="custody"} onClick={()=>setTab("custody")}>Custody ({item.custody.length})</button>
+              </div>
+              <div hidden={tab!=="screen"}>
+                <AnalysisHistory key={revision+"-"+item.evidence_id} item={item} refresh={load} review readOnly={legal||!digestOK(item)}/>
+              </div>
+              {tab==="custody"&&<section>
+                <h3>Custody history</h3>
+                <p>Labels use the local replay manifest. Receipt verification is a separate audit check.</p>
+                {!item.custody.length&&<p>No recorded events.</p>}
+                {item.custody.map(event=><div className="rd-event" key={event.id}>
+                  <b>{event.action}</b><p>{event.at}</p><p>{{historical:"Historical transaction",unlisted:"Stored transaction · No replay entry",review:"Reference mismatch or incomplete entry · Review required"}[event.reference] || "Stored transaction · Replay status unavailable"}</p>
+                  <code>{event.transaction || "No transaction recorded"}</code>
+                  {event.replicaTx && <><p>Reconstructed local transaction</p><code>{event.replicaTx}</code></>}
+                </div>)}
+              </section>}
+            </>}
+        </article>
+      </section>
+    </main>
+  </div>;
 }

@@ -87,6 +87,31 @@ def build_analysis_details(
     }
 
 
+class ScreeningAccessError(PermissionError):
+    pass
+
+
+def check_requester(cursor, evidence_id, requested_by, trigger):
+    cursor.execute("""
+        SELECT u.user_id
+        FROM users u JOIN evidence e ON e.evidence_id = %s
+        WHERE u.user_id = %s AND (
+            u.role = 'admin' OR (
+                (u.role = 'investigator' OR
+                 (u.role = 'forensic_analyst' AND %s = 'manual_reanalysis'))
+                AND EXISTS (
+                    SELECT 1 FROM case_assignments ca
+                    WHERE ca.case_id = e.case_id AND ca.user_id = u.user_id
+                    FOR SHARE OF ca
+                )
+            )
+        )
+        FOR SHARE OF u
+    """, (evidence_id, requested_by, trigger))
+    if not cursor.fetchone():
+        raise ScreeningAccessError("No permission to save this screening.")
+
+
 def save_versioned_analysis(
     prepared,
     assessment,
@@ -162,24 +187,7 @@ def save_versioned_analysis(
 
             if requested_by is not None:
 
-                cursor.execute("""
-                    SELECT u.user_id
-                    FROM users u JOIN evidence e ON e.evidence_id = %s
-                    WHERE u.user_id = %s AND (
-                        u.role = 'admin' OR (
-                            u.role = 'investigator' AND EXISTS (
-                                SELECT 1 FROM case_assignments ca
-                                WHERE ca.case_id = e.case_id AND ca.user_id = u.user_id
-                            )
-                        )
-                    )
-                    FOR SHARE OF u
-                """, (evidence_id, requested_by))
-
-                if not cursor.fetchone():
-                    raise ValueError(
-                        "Requesting user does not exist."
-                    )
+                check_requester(cursor, evidence_id, requested_by, analysis_trigger)
 
             verify_prepared_evidence(prepared)
 

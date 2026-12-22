@@ -23,4 +23,6 @@ The screening score is heuristic and cannot establish authenticity, AI generatio
 
 ## Status
 
+See the [Kali recovery results and outstanding findings](docs/recovery-check.md). The administrator manages users and assignments. Investigators work on assigned cases. Assigned forensic analysts can repeat screening. Legal staff have read-only review access.
+
 Release candidate for academic demonstration. Run the acceptance checklist against your local database and evidence files before tagging a final 1.0.0 release. Preserve all historical integrity findings.
