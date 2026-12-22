@@ -2,7 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const db = require.resolve("../backend/src/db");
 const queries = [];
+let mockHash;
 require.cache[db] = {loaded:true, exports:{query:async (sql, params) => {
+  if (sql.startsWith("SELECT password_hash")) return {rows:[{password_hash:mockHash}]};
   queries.push({sql,params});
   return {rows: sql.includes("INSERT INTO users") ? [{role:params[3]}] : []};
 }}};
@@ -56,6 +58,7 @@ test("POST users is admin-only and permits exactly the four supported roles", as
     const result = response();
     gate({user:{role}},result,()=>result.status(200));
     assert.equal(result.code,role === "admin" ? 200 : 403);
+    if (role === "admin") continue;
     const created = response();
     await create({body:{...body,role}},created);
     assert.equal(created.code,201);
@@ -69,4 +72,31 @@ test("POST users is admin-only and permits exactly the four supported roles", as
   const signup = response();
   await auth.register({body:{...body,role:"admin"}},signup);
   assert.equal(signup.data.role,"investigator");
+});
+
+test("admin creation needs the acting admin password and private answer", async () => {
+  const {createHash,randomBytes} = require("node:crypto");
+  const currentPassword = randomBytes(16).toString("hex");
+  const approvalAnswer = randomBytes(16).toString("hex");
+  mockHash = await require("../backend/node_modules/bcrypt").hash(currentPassword,4);
+  const body = {role:"admin",email:"new@example.invalid",full_name:"Demo",password:"new-account-only"};
+  const attempt = async (extra,id=901) => {
+    const res=response();
+    await auth.createManagedUser({user:{user_id:id,role:"admin"},body:{...body,...extra}},res);
+    return res.code;
+  };
+  const initial = queries.length;
+  delete process.env.ADMIN_APPROVAL_901;
+  assert.equal(await attempt({currentPassword,approvalAnswer}),503);
+  process.env.ADMIN_APPROVAL_901 = createHash("sha256").update(approvalAnswer).digest("hex");
+  assert.equal(await attempt({currentPassword,approvalAnswer},902),503);
+  assert.equal(await attempt({}),403);
+  assert.equal(await attempt({currentPassword,approvalAnswer:"wrong"}),403);
+  assert.equal(await attempt({currentPassword:"wrong",approvalAnswer}),403);
+  assert.equal(queries.length,initial);
+  assert.equal(await attempt({currentPassword,approvalAnswer}),201);
+  assert.equal(queries.at(-1).params[3],"admin");
+  for(let i=0;i<5;i++) assert.equal(await attempt({}),403);
+  assert.equal(await attempt({currentPassword,approvalAnswer}),429);
+  delete process.env.ADMIN_APPROVAL_901;
 });

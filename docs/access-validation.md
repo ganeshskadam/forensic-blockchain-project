@@ -20,3 +20,18 @@ For a live check, use separate browser sessions with synthetic records. Confirm 
 An expired token or changed account should return the user to login on the next authenticated API request. Ordinary permission denials should leave the session active.
 
 Record historical receipt discrepancies separately from new transactions. Preserve original references and unlinked files for review. A REVIEW_REQUIRED audit needs a documented disposition before release.
+
+## Full-access account approval
+
+Stop the demo. From the installed demo directory run
+`./forensic-ai/bin/python3 runtime/admin_answer.py` in a private terminal.
+Enter the existing administrator's numeric ID. Save the random 128-bit
+answer in a password manager. Restart the demo. Only a digest is stored
+in backend/.env. Repeat setup to rotate a lost answer. Anyone who controls
+the host configuration can replace this value. Protect offline backups too.
+
+Only new administrator creation requires this answer and the acting
+administrator's password. Five failed attempts in a 15-minute window
+block additional approvals for that account until the window ends.
+The counter resets on process restart. These are two knowledge checks,
+not independent authentication factors.

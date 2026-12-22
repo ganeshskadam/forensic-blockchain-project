@@ -20,6 +20,7 @@ backend/src/services/reviewList.js
 frontend/src/App.jsx
 frontend/src/components/AnalysisHistory.jsx
 frontend/src/components/ReviewDesk.jsx
+runtime/admin_answer.py
 runtime/test_report.cjs
 runtime/test_roles.cjs
 runtime/test_review.cjs

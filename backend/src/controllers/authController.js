@@ -5,10 +5,60 @@ const pool = require("../db");
 // Register a new user
 exports.register = (req, res) => createUser(req, res, "investigator");
 
-exports.createManagedUser = (req, res) => {
+const { createHash, timingSafeEqual } = require("node:crypto");
+const attempts = new Map();
+
+async function approveAdmin(req, res) {
+  const id = req.user?.user_id;
+  if (req.user?.role !== "admin" || !Number.isInteger(id)) {
+    res.status(403).json({error:"Administrator required"});
+    return false;
+  }
+  const digest = process.env["ADMIN_APPROVAL_" + id];
+  if (!/^[a-f0-9]{64}$/.test(digest || "")) {
+    res.status(503).json({error:"Set up your admin approval answer on the demo host first."});
+    return false;
+  }
+  const now = Date.now();
+  let limit = attempts.get(id);
+  if (!limit || now >= limit.until) {
+    limit = {count:0, until:now + 15 * 60 * 1000};
+    attempts.set(id,limit);
+  }
+  if (limit.count >= 5) {
+    res.status(429).json({error:"Too many verification attempts. Try again in 15 minutes."});
+    return false;
+  }
+  limit.count++;
+  const {currentPassword, approvalAnswer} = req.body;
+  const {rows} = await pool.query(
+    "SELECT password_hash FROM users WHERE user_id=$1 AND role='admin'", [id]);
+  const passwordOK = rows.length === 1 && typeof currentPassword === "string" &&
+    await bcrypt.compare(currentPassword, rows[0].password_hash);
+  const answerOK = typeof approvalAnswer === "string" && timingSafeEqual(
+    createHash("sha256").update(approvalAnswer.trim()).digest(), Buffer.from(digest,"hex"));
+  if (!passwordOK || !answerOK) {
+    res.status(403).json({error:"Admin verification failed."});
+    return false;
+  }
+  attempts.delete(id);
+  return true;
+}
+
+exports.createManagedUser = async (req, res) => {
   const role = req.body?.role;
   if (!["investigator", "forensic_analyst", "legal_staff", "admin"].includes(role)) {
     return res.status(400).json({error: "Choose a valid user role"});
+  }
+  if (role === "admin") {
+    try {
+      if (!await approveAdmin(req, res)) return;
+    } catch {
+      return res.status(503).json({error:"Admin verification unavailable"});
+    }
+    if (req.body.password === req.body.currentPassword || req.body.password === req.body.approvalAnswer.trim()) {
+      return res.status(400).json({error:"Use a separate password for the new administrator."});
+    }
   }
   return createUser(req, res, role);
 };

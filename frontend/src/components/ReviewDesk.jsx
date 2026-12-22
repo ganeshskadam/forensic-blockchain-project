@@ -3,6 +3,7 @@ import api from "../api/axiosClient";
 import AnalysisHistory from "./AnalysisHistory";
 
 export function UserForm({ reload }) {
+  const [admin, setAdmin] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function create(event) {
@@ -18,12 +19,17 @@ export function UserForm({ reload }) {
     try {
       await api.post("/auth/users", account);
       form.reset();
+      setAdmin(false);
       setMessage(account.role === "admin" ? "Administrator account created."
         : "Account created. Open Assign Cases to grant access.");
       await reload();
     } catch (error) {
       setMessage(error.response?.data?.error || "Unable to create account.");
     } finally {
+      for (const key of ["currentPassword","approvalAnswer"]) {
+        const input = form.elements.namedItem(key);
+        if (input) input.value = "";
+      }
       setBusy(false);
     }
   }
@@ -32,14 +38,24 @@ export function UserForm({ reload }) {
     <form onSubmit={create} style={{display:"grid", gap:14, marginTop:16}}>
       <label>Full name<input name="full_name" required maxLength={150}/></label>
       <label>Email<input name="email" type="email" required maxLength={150}/></label>
-      <label>Password<input name="password" type="password" autoComplete="new-password" required minLength={8}/></label>
-      <label>Role<select name="role" required defaultValue="">
+      <label>New user password<input name="password" type="password" autoComplete="new-password" required minLength={8}/></label>
+      <label>Role<select name="role" disabled={busy} onChange={e => {setAdmin(e.target.value === "admin"); setMessage("");}} required defaultValue="">
         <option value="" disabled>Select a role</option>
         <option value="investigator">Investigator</option>
         <option value="legal_staff">Legal staff · Read only</option>
         <option value="forensic_analyst">Forensic analyst · Can repeat screening</option>
         <option value="admin">Administrator · Full access</option>
       </select></label>
+      {admin && <fieldset style={{display:"grid",gap:12,padding:16}}>
+        <legend>Full administrator access</legend>
+        <label>Your current administrator password
+          <input type="password" name="currentPassword" required autoComplete="current-password"/>
+        </label>
+        <label>What is your private administrator approval code?
+          <input type="password" name="approvalAnswer" required autoComplete="off" spellCheck={false}/>
+        </label>
+        <small>Use the code generated for your own account on the demo host.</small>
+      </fieldset>}
       <button className="primary-button" disabled={busy}>Create account</button>
       <span role="status">{message}</span>
     </form>
