@@ -7,6 +7,7 @@ const { requireRole } = require("../middleware/roleMiddleware");
 
 router.post("/register", authController.register);
 router.post("/login", authController.login);
+router.post("/password",verifyToken,require("../services/changePassword"));
 
 router.post("/reviewers", verifyToken, requireRole("admin"), authController.createReviewer);
 
@@ -23,4 +24,8 @@ router.get(
   authController.getAllUsers
 );
 
+router.patch("/users/:id/access", ...admin, require("../controllers/workspace").account);
+router.get("/access-events", ...admin, require("../controllers/workspace").events);
+router.post("/users/:id/sign-out",...admin,require("../controllers/workspace").signOut);
+router.get("/review-summary",...admin,require("../services/reviewSummary").summary);
 module.exports = router;

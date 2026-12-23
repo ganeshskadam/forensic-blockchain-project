@@ -20,6 +20,8 @@ v=dotenv_values("backend/.env")
 if v["DB_NAME"]!=Path("runtime/state/database").read_text() or not v["DB_NAME"].startswith("forensic_demo_"):
     raise SystemExit("Wrong database")
 PY
+node backend/scripts/workspaceMigration.js
+export UWS_USE_FALLBACK=true
 pids=()
 cleanup(){
   trap - EXIT INT TERM

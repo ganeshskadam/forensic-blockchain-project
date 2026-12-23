@@ -626,7 +626,7 @@ await pool.query(
       : null,
     matches
       ? "verify:integrity_match"
-      : "verify:tampered",
+      : current_hash === evidenceRecord.sha256_hash ? "verify:chain_unmatched" : "verify:file_mismatch",
     req.ip
   ]
 );
@@ -639,13 +639,17 @@ res.json({
   stored_hash: evidenceRecord.sha256_hash,
 
   current_file_hash: current_hash,
+  file_matches_registration: current_hash === evidenceRecord.sha256_hash,
+  chain_match: current_hash === evidenceRecord.sha256_hash ? Boolean(matches) : null,
 
   integrity_verified: matches,
 
   status:
     matches
       ? "Evidence integrity verified - hash matches blockchain record"
-      : "WARNING: Evidence may be tampered - hash mismatch detected",
+      : current_hash === evidenceRecord.sha256_hash
+        ? "File matches registration. The local chain did not confirm it."
+        : "File differs from registration. Blockchain check skipped.",
 
   ai_analysis: {
     result: evidenceRecord.ai_result || null,
@@ -729,7 +733,7 @@ exports.getMasterAudit = async (req, res) => {
       FROM access_logs l
       LEFT JOIN users u
         ON u.user_id = l.accessed_by
-      ORDER BY l.accessed_at DESC
+      ORDER BY l.accessed_at DESC, l.log_id DESC
     `);
 
     res.json({

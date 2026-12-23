@@ -12,6 +12,8 @@ import { getCases, createCase } from '../api/cases';
 import { useAuth } from '../auth/AuthContext';
 
 export default function Cases() {
+  const [priority,choose]=useState("");
+  const [status,setStatus]=useState(new URLSearchParams(window.location.search).get("status")||"");
   const { user } = useAuth();
 
   const [cases, setCases] = useState([]);
@@ -106,6 +108,8 @@ export default function Cases() {
   };
 
   const filteredCases = cases.filter((item) => {
+    if(priority && (item.review_priority||"normal")!==priority)return false;
+    if(status && item.status!==status)return false;
     const query = search.toLowerCase();
 
     return (
@@ -190,6 +194,12 @@ export default function Cases() {
           <span>AUTHORIZED CASES</span>
         </div>
 
+        <select className="work-select" aria-label="Filter priority" value={priority} onChange={e=>choose(e.target.value)}>
+          <option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option>
+        </select>
+        <select className="work-select" aria-label="Filter case status" value={status} onChange={e=>setStatus(e.target.value)}>
+          <option value="">All statuses</option><option value="open">Open</option><option value="closed">Closed</option><option value="archived">Archived</option>
+        </select>
         <div className="search-box">
           <Search size={15} />
 
@@ -244,7 +254,7 @@ export default function Cases() {
 
               <div className="case-title">
                 <strong>
-                  {item.title}
+                  {item.review_priority&&item.review_priority!=="normal"&&<span className="r6priority">{item.review_priority} · </span>}{item.title}
                 </strong>
 
                 {item.description && (
@@ -262,9 +272,8 @@ export default function Cases() {
                   : '—'}
               </div>
 
-              <div className="case-status">
-                <span className="status-dot" />
-                ACTIVE
+              <div className="case-status" data-state={item.status}>
+                {item.status?.toUpperCase()||"UNKNOWN"}
               </div>
 
               <button

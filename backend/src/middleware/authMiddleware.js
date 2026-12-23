@@ -13,8 +13,8 @@ exports.verifyToken = async (req, res, next) => {
     return res.status(403).json({error:"Invalid or expired token"});
   }
   try{
-    const {rows}=await pool.query("SELECT user_id,role,email FROM users WHERE user_id=$1",[decoded.user_id]);
-    if(!rows[0] || rows[0].role!==decoded.role) return res.status(403).json({error:"Account changed. Sign in again."});
+    const {rows}=await pool.query("SELECT user_id,role,email,session_version FROM users WHERE user_id=$1 AND disabled_at IS NULL",[decoded.user_id]);
+    if(!rows[0] || rows[0].role!==decoded.role || rows[0].session_version!==(decoded.session_version ?? 0)) return res.status(403).json({error:"Account changed. Sign in again."});
     req.user=rows[0];
     next();
   }catch{

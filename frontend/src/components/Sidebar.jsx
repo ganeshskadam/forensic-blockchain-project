@@ -1,3 +1,4 @@
+import {PasswordButton} from "./AccountTools";
 import {
   LayoutDashboard,
   FolderSearch,
@@ -58,7 +59,7 @@ if (user?.role === 'admin') {
       icon: Users,
     },
     {
-      label: 'Assign Cases',
+      label: 'Case access',
       path: '/assignments',
       icon: UserPlus,
     },
@@ -99,6 +100,7 @@ if (user?.role === 'admin') {
       </nav>
 
       <div className="sidebar-bottom">
+        <PasswordButton/>
         <div className="user-panel">
           <div className="user-avatar">
             {user?.role === 'admin' ? 'A' : 'I'}

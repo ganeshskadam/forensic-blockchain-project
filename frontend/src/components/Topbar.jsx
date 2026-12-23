@@ -19,7 +19,7 @@ export default function Topbar() {
       <div className="system-status">
         <span className="status-dot" />
 
-        <span>SYSTEM ONLINE</span>
+        <span>SIGNED IN</span>
 
         <Activity size={15} />
 

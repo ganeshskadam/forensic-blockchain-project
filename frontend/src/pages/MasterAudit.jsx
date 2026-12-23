@@ -1,3 +1,5 @@
+import {auditView,kind,label} from "../components/auditEvents.mjs";
+import ReviewSummary from "../components/ReviewSummary";
 import {
   ShieldAlert,
   ShieldCheck,
@@ -23,6 +25,7 @@ import {
 export default function MasterAudit() {
   const [auditTrail, setAuditTrail] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [category,choose]=useState(""),[page,jump]=useState(1),[failed,fail]=useState(false);
   const [search, setSearch] = useState("");
 const [selectedAudit, setSelectedAudit] = useState(null);
 const [auditDetails, setAuditDetails] = useState(null);
@@ -45,7 +48,7 @@ const [reportError, setReportError] =
 
 async function loadAudit() {
   try {
-    setLoading(true);
+    setLoading(true);fail(false);
 
     const response = await getMasterAudit();
 
@@ -59,7 +62,7 @@ async function loadAudit() {
       error
     );
 
-    setAuditTrail([]);
+    fail(true);setAuditTrail([]);
 
   } finally {
     setLoading(false);
@@ -102,72 +105,12 @@ async function loadAudit() {
     }
   }
 
-  function getAuditActionLabel(action) {
-    switch (action) {
-      case "verify:integrity_match":
-      case "verify:authentic":
-        return "HASH MATCH — INTEGRITY VERIFIED";
-
-      case "verify:tampered":
-        return "HASH MISMATCH — REVIEW REQUIRED";
-
-      case "verify":
-        return "EVIDENCE VERIFICATION";
-
-      case "access":
-        return "EVIDENCE ACCESSED";
-
-      default:
-        return action || "UNKNOWN EVENT";
-    }
-  }
-
-  function getAuditActionClass(action) {
-    if (action === "verify:tampered") {
-      return "tampered";
-    }
-
-    if (["verify:authentic","verify:integrity_match"].includes(action)) {
-      return "authentic";
-    }
-
-    return "neutral";
-  }
-
-const filteredAudit = auditTrail.filter((log) => {
-  const query = search.trim().toLowerCase();
-
-  if (!query) {
-    return true;
-  }
-
-  const searchableText = [
-    log.log_id,
-    log.evidence_id,
-    log.full_name,
-    log.email,
-    log.action,
-    log.ip_address,
-    log.accessed_at,
-  ]
-    .filter((value) => value !== null && value !== undefined)
-    .join(" ")
-    .toLowerCase();
-
-  return searchableText.includes(query);
-});
-
-  const tamperedCount =
-    auditTrail.filter(
-      (log) =>
-        log.action === "verify:tampered"
-    ).length;
-
-  const authenticCount =
-    auditTrail.filter(
-      (log) =>
-        ["verify:authentic","verify:integrity_match"].includes(log.action)
-    ).length;
+  const view=auditView(auditTrail,category,search,page);
+  const pager=<div className="r5controls">
+    <button disabled={view.current<=1} onClick={()=>jump(view.current-1)}>Previous</button>
+    <span>Page {view.current} of {view.pages}</span>
+    <button disabled={view.current>=view.pages} onClick={()=>jump(view.current+1)}>Next</button>
+  </div>;
 
 async function generateAuditReport() {
   if (!selectedAudit?.evidence_id) {
@@ -279,29 +222,30 @@ async function generateAuditReport() {
 
       </div>
 
+      <ReviewSummary/>
       <div className="master-audit-stats">
 
         <div className="audit-stat-card">
           <Activity size={20} />
           <span>TOTAL EVENTS</span>
           <strong>
-            {auditTrail.length}
+            {failed?"—":auditTrail.length}
           </strong>
         </div>
 
         <div className="audit-stat-card">
           <ShieldCheck size={20} />
-          <span>AUTHENTIC</span>
+          <span>MATCH EVENTS</span>
           <strong>
-            {authenticCount}
+            {failed?"—":view.success}
           </strong>
         </div>
 
         <div className="audit-stat-card danger">
           <ShieldAlert size={20} />
-          <span>TAMPERED</span>
+          <span>WARNING EVENTS</span>
           <strong>
-            {tamperedCount}
+            {failed?"—":view.warnings}
           </strong>
         </div>
 
@@ -317,8 +261,8 @@ async function generateAuditReport() {
             </strong>
 
 <span>
-  Complete forensic audit trail ·{" "}
-  {filteredAudit.length} of {auditTrail.length} events
+  Access history ·{" "}
+  {view.count} of {auditTrail.length} events
 </span>
           </div>
 
@@ -328,7 +272,7 @@ async function generateAuditReport() {
 <input
   type="text"
   value={search}
-  onChange={(e) => setSearch(e.target.value)}
+  onChange={(e) => {jump(1);setSearch(e.target.value)}}
   placeholder="Search evidence, user, action, IP or audit ID..."
   autoComplete="off"
 />
@@ -336,13 +280,25 @@ async function generateAuditReport() {
 
         </div>
 
-        {loading ? (
+        {!loading&&!failed&&<>
+          <p className="rc7note">History includes repeat checks. {view.warnings} warning events reference {view.distinct} distinct evidence IDs. Legacy warnings do not identify which check failed. Verify the current file before drawing conclusions.</p>
+          <div className="r5controls">
+            <select aria-label="Event type" value={category} onChange={e=>{choose(e.target.value);jump(1)}}>
+              <option value="">All events</option>
+              <option value="warning">Verification warnings</option><option value="match">Integrity matches</option>
+              <option value="preview">Previews</option><option value="report">Reports</option><option value="other">Other activity</option>
+            </select>
+            <button onClick={()=>{choose("");setSearch("");jump(1)}}>Clear filters</button>
+            {pager}
+          </div>
+        </>}
+        {failed?<p role="alert">Access history unavailable. Refresh to retry.</p>:loading ? (
 
           <div className="audit-loading">
             Loading audit records...
           </div>
 
-        ) : filteredAudit.length === 0 ? (
+        ) : view.count === 0 ? (
 
           <div className="audit-loading">
             No audit records found.
@@ -360,10 +316,10 @@ async function generateAuditReport() {
               <span>TIME</span>
             </div>
 
-            {filteredAudit.map((log) => {
+            {view.records.map((log) => {
 
 	const tampered =
-	  log.action === "verify:tampered";
+	  kind(log.action)==="warning";
 
 	const authentic =
 	  ["verify:authentic","verify:integrity_match"].includes(log.action);
@@ -432,13 +388,7 @@ className={`audit-table-row ${
       : ""
   }
 >
-  {tampered
-    ? "HASH MISMATCH"
-    : authentic
-    ? "AUTHENTIC VERIFICATION"
-    : reportDownload
-    ? "AUDIT REPORT DOWNLOADED"
-    : log.action}
+  {label(log.action)}
 </strong>
 
                       <small>
@@ -472,7 +422,7 @@ className={`audit-table-row ${
 
                   <span>
                     {log.ip_address ||
-                      "Unknown"}
+                      "Not recorded"}
                   </span>
 
                   <div className="audit-time">
@@ -587,7 +537,7 @@ className={`audit-table-row ${
               <span>IP ADDRESS</span>
               <strong>
                 {selectedAudit.ip_address ||
-                  "Unknown"}
+                  "Not recorded"}
               </strong>
             </div>
 
@@ -603,13 +553,8 @@ className={`audit-table-row ${
             <div>
               <span>INTEGRITY RESULT</span>
               <strong>
-                {selectedAudit.action ===
-                "verify:tampered"
-                  ? "HASH MISMATCH"
-                  : ["verify:authentic","verify:integrity_match"].includes(selectedAudit.action)
-                  ? "HASH MATCH"
-                  : selectedAudit.action}
-              </strong>
+                {label(selectedAudit.action)}
+                </strong>
             </div>
 
           </div>
@@ -672,10 +617,10 @@ className={`audit-table-row ${
   {auditHistory.map((entry) => {
 
     const actionClass =
-      getAuditActionClass(entry.action);
+      ({warning:"tampered",match:"authentic"})[kind(entry.action)]||"neutral";
 
     const isTampered =
-      entry.action === "verify:tampered";
+      kind(entry.action)==="warning";
 
     const isAuthentic =
       ["verify:authentic","verify:integrity_match"].includes(entry.action);
@@ -698,7 +643,7 @@ className={`audit-table-row ${
 
           <div>
             <strong>
-              {getAuditActionLabel(entry.action)}
+              {label(entry.action)}
             </strong>
 
             <small>
@@ -728,7 +673,7 @@ className={`audit-table-row ${
 
         <div className="audit-history-ip">
           {entry.ip_address ||
-            "Unknown"}
+            "Not recorded"}
         </div>
 
         <div className="audit-history-time">

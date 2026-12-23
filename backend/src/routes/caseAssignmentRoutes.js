@@ -15,7 +15,7 @@ router.post(
   "/:case_id",
   verifyToken,
   requireRole("admin"),
-  caseAssignmentController.assignCase
+  require("../controllers/workspace").assign
 );
 
 // View case assignments - admin only
@@ -26,4 +26,5 @@ router.get(
   caseAssignmentController.getCaseAssignments
 );
 
+router.delete("/:case_id/:assignment",verifyToken,requireRole("admin"),require("../controllers/workspace").remove);
 module.exports = router;

@@ -29,8 +29,8 @@ test("case, evidence and custody routes enforce the configured roles", () => {
       const handlers = route.stack.map(layer => layer.handle);
       const label = name + " " + Object.keys(route.methods) + " " + route.path;
       assert.equal(handlers[0], verifyToken, label);
-      const adminOnly = (name === "cases" && route.methods.post) ||
-        ["/audit/all", "/:id/audit-report"].includes(route.path);
+      const adminOnly = (name === "cases" && (route.methods.post || route.methods.patch)) ||
+        ["/audit/all", "/:id/audit-report", "/:id/preview-history"].includes(route.path);
       const reviewList = route.path === "/review/assigned";
       const history = route.path === "/:id/review-history";
       if (name === "custody" || (name === "evidence" && !adminOnly && !reviewList &&
