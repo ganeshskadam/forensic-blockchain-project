@@ -1,3 +1,4 @@
+import {Preview} from "./components/AccountTools";
 import EvidenceName from "./components/EvidenceName";
 import AdminSecurity from "./components/AdminSecurity";
 import { ReviewDesk, UserForm } from "./components/ReviewDesk";
@@ -73,11 +74,9 @@ import {
   getUsers,
 } from "./api/users";
 
-import {
-  assignCase,
-  getCaseAssignments,
-} from "./api/assignments";
-
+import {Membership, AccessHistory} from "./components/Workspace";
+import api from "./api/axiosClient";
+import {filterRegistry,invalid,pending,overview,windowRows} from "./components/registry.mjs";
 import {
   getPendingCustody,
   prepareCustodyRequest,
@@ -528,6 +527,11 @@ useEffect(() => {
    ========================================================= */
 
 function EvidencePage() {
+  const params=new URLSearchParams(useLocation().search);
+  const [filters,setFilters]=useState({query:params.get("id")||"",caseId:params.get("case")||"",mode:params.get("mode")||"",ext:params.get("ext")||"",order:""});
+  const [current,jump]=useState(1),[size,resize]=useState(12),[table,setTable]=useState(false);
+  const [failure,setFailure]=useState("");
+  function change(values){jump(1);setFilters({...filters,...values})}
   const [evidence, setEvidence] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
@@ -544,34 +548,29 @@ function EvidencePage() {
     file: null,
   });
 
+  const results=filterRegistry(evidence,cases,filters);
+  const {page,pages,items}=windowRows(results,current,size);
+  const formats=overview(evidence).groups;
+  const request=useRef(0);
   async function loadEvidence() {
+    const seq=++request.current;
+    setLoading(true);
     try {
-      setLoading(true);
-
-      const response = await getEvidence();
-
-      setEvidence(response.data || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+      const [e,c]=await Promise.all([getEvidence(),getCases()]);
+      if(seq!==request.current)return;
+      if(!Array.isArray(e.data)||!Array.isArray(c.data))throw Error();
+      setEvidence(e.data);setCases(c.data);setFailure("");
+      setSelected(old=>old?e.data.find(x=>x.evidence_id===old.evidence_id)||null:null);
+    } catch {
+      if(seq!==request.current)return;
+      setSelected(null);setEvidence([]);setCases([]);setFailure("Unable to load records. Refresh to retry.");
+    } finally {if(seq===request.current)setLoading(false)}
   }
-  async function loadCases() {
-  try {
-    const response = await getCases();
-
-    setCases(response.data || []);
-  } catch (err) {
-    console.error("Failed to load cases:", err);
-  }
-}
-
-useEffect(() => {
-  loadEvidence();
-  loadCases();
-}, []);
-
+  useEffect(()=>{
+    loadEvidence();
+    window.addEventListener("focus",loadEvidence);
+    return ()=>{request.current++;window.removeEventListener("focus",loadEvidence)};
+  },[]);
   async function handleUpload(event) {
     event.preventDefault();
 
@@ -685,25 +684,9 @@ async function handleVerify(id) {
 
         <StatCard
           icon={Brain}
-          label="AI ENABLED"
-          value="ACTIVE"
-          text
-        />
-
-        <StatCard
-          icon={Link2}
-          label="BLOCKCHAIN"
-          value="ONLINE"
-          text
-        />
-
-        <StatCard
-          icon={ShieldCheck}
-          label="INTEGRITY"
-          value="SHA-256"
-          text
-        />
-
+          label="SCREENED" value={evidence.filter(e=>!pending(e)).length}/>
+        <StatCard icon={Clock3} label="NO SCREENING RESULT" value={evidence.filter(pending).length}/>
+        <StatCard icon={AlertTriangle} label="INVALID HASH FORMAT" value={evidence.filter(invalid).length}/>
       </div>
 
       {verifyResult && (
@@ -741,25 +724,57 @@ async function handleVerify(id) {
           right={
             <button
               className="icon-button"
-              onClick={loadEvidence}
+              aria-label="Refresh evidence" onClick={loadEvidence}
             >
               <RefreshCw size={15} />
             </button>
           }
         />
 
-        {loading ? (
-          <Loading />
-        ) : evidence.length === 0 ? (
-          <EmptyState
-            icon={FileSearch}
-            title="NO EVIDENCE REGISTERED"
-            description="Uploaded evidence will appear here."
-          />
+        <div className="work-tools">
+          <input type="search" aria-label="Search evidence" placeholder="Search ID, filename, case, SHA-256 or transaction" value={filters.query} onChange={e=>change({query:e.target.value})}/>
+          <select aria-label="Filter case" value={filters.caseId} onChange={e=>change({caseId:e.target.value})}>
+            <option value="">All cases</option>
+            {cases.map(c=><option key={c.case_id} value={c.case_id}>{c.case_number} · {c.title}</option>)}
+          </select>
+          <select aria-label="Filter screening" value={filters.mode} onChange={e=>change({mode:e.target.value})}>
+            <option value="">All records</option><option value="attention">Needs review</option><option value="pending">No screening result</option>
+            <option value="screened">Screened</option><option value="invalid">Invalid hash format</option>
+          </select>
+          <select aria-label="Sort evidence" value={filters.order} onChange={e=>change({order:e.target.value})}>
+            <option value="">Newest first</option><option value="old">Oldest first</option><option value="name">Filename A–Z</option>
+          </select>
+          <button className="ghost-button" onClick={()=>change({query:"",caseId:"",mode:"",order:"",ext:""})}>Clear filters</button>
+        </div>
+        {!loading&&!failure&&<div className="r5controls">
+          <span role="status">{results.length} of {evidence.length} records match</span>
+          <select aria-label="File extension" value={filters.ext} onChange={e=>change({ext:e.target.value})}>
+            <option value="">All formats</option>
+            {formats.map(([name,n])=><option key={name} value={name}>{name} ({n})</option>)}
+          </select>
+          <button aria-pressed={!table} onClick={()=>setTable(false)}>Grid</button>
+          <button aria-pressed={table} onClick={()=>setTable(true)}>Table</button>
+          <select aria-label="Records per page" value={size} onChange={e=>{resize(Number(e.target.value));jump(1)}}>
+            {[12,24,48].map(n=><option key={n} value={n}>{n} per page</option>)}
+          </select>
+          <button disabled={page<=1} onClick={()=>jump(page-1)}>Previous</button>
+          <span>{page} / {pages}</span>
+          <button disabled={page>=pages} onClick={()=>jump(page+1)}>Next</button>
+        </div>}
+        {loading ? <Loading/> : failure ? <p role="alert">{failure}</p> : !results.length ?
+          <EmptyState icon={FileSearch} title="NO MATCHING EVIDENCE" description="Clear filters or check your assigned cases."/> : table ? (
+          <div className="r5table"><table><thead><tr>
+            <th>Evidence ID</th><th>File</th><th>Case</th><th>Screening</th><th>SHA-256 format</th>
+          </tr></thead><tbody>{items.map(item=><tr key={item.evidence_id}>
+            <td><button onClick={()=>setSelected(item)}>{item.evidence_id} ↗</button></td>
+            <td><EvidenceName name={item.file_name}/></td><td>#{item.case_id}</td>
+            <td>{pending(item)?"Pending":String(item.ai_result).replaceAll("_"," ")}</td>
+            <td style={{color:invalid(item)?"#ffbc89":"#9ee1cf"}}>{invalid(item)?"Invalid":"Valid format"}</td>
+          </tr>)}</tbody></table></div>
         ) : (
           <div className="evidence-grid">
 
-            {evidence.map(item => (
+            {items.map(item => (
 
 		<div
 		  className="evidence-card"
@@ -774,7 +789,7 @@ async function handleVerify(id) {
                     <FileCheck2 size={19} />
                   </div>
 
-                  <StatusBadge status="registered" />
+                  {invalid(item)?<strong className="work-warning">Invalid hash format</strong>:<StatusBadge status="registered" />}
 
                 </div>
 
@@ -888,6 +903,11 @@ async function handleVerify(id) {
           </div>
         )}
 
+        {!loading&&pages>1&&<div className="r5controls">
+          <button disabled={page<=1} onClick={()=>jump(page-1)}>Previous</button>
+          Page {page} of {pages}
+          <button disabled={page>=pages} onClick={()=>jump(page+1)}>Next</button>
+        </div>}
       </section>
       {showUpload && (
         <div className="modal-backdrop">
@@ -1035,6 +1055,11 @@ async function handleVerify(id) {
             )}
         </p>
 
+        {verifyResult.stored_hash&&<div className="r6hash">
+          Registered SHA-256<code>{verifyResult.stored_hash}</code>
+          Current SHA-256<code>{verifyResult.current_file_hash}</code>
+          Local chain · {verifyResult.chain_match===true?"Confirmed":verifyResult.chain_match===false?"Not confirmed":"Skipped"}
+        </div>}
         <div className="verification-modal-status">
           <span>STATUS</span>
 
@@ -1114,8 +1139,9 @@ async function handleVerify(id) {
           </strong>
         </div>
 
+        {!invalid(selected)&&<Preview key={selected.evidence_id} id={selected.evidence_id}/> }
         <p role="note">Local replica · Historical receipts may belong to a previous chain.</p>
-        <AnalysisHistory key={selected.evidence_id} item={selected}
+        <AnalysisHistory readOnly={invalid(selected)} key={selected.evidence_id} item={selected}
           refresh={async () => {
             const { data } = await getEvidence();
             setEvidence(data);
@@ -1597,7 +1623,7 @@ function CustodyPage() {
                     >
 
                       <div className="timeline-node">
-                        <CheckCircle2 size={14} />
+                        <Clock3 size={14} />
                       </div>
 
                       <div className="timeline-content">
@@ -2152,7 +2178,7 @@ function ReportView({ report }) {
           </div>
 
           <div className="ai-state">
-            ACTIVE
+            RULE-BASED
           </div>
 
         </div>
@@ -2207,11 +2233,34 @@ function ReportView({ report }) {
    ========================================================= */
 
 function UsersPage() {
+  const [query,setQuery]=useState(""),[role,setRole]=useState(""),[state,setState]=useState("active");
+  const [note,setNote]=useState(""),[busy,setBusy]=useState(false);
+  async function revoke(u){
+    if(!confirm("Sign out all sessions for "+u.email+"? The next request will require sign-in. Assignments stay in place."))return;
+    setBusy(true);
+    try{
+      await api.post("/auth/users/"+u.user_id+"/sign-out",{version:u.session_version});
+      setNote("Existing sessions revoked for "+u.email);
+    }catch(e){setNote(e.response?.data?.error||"Unable to confirm sign-out. Check recent changes.")}
+    finally{await loadUsers();setBusy(false)}
+  }
+  async function toggle(u){
+    const active=Boolean(u.disabled_at);
+    if(!confirm((active?"Restore sign-in for ":"Deactivate ")+u.email+(active?"? Assign cases separately.":"? This signs them out on their next request and removes all assignments. History is kept.")))return;
+    setBusy(true);
+    try{
+      const {data}=await api.patch("/auth/users/"+u.user_id+"/access",{active,version:u.session_version});
+      setNote(active?"Account restored. Assign cases separately.":"Account deactivated. Assignments removed: "+data.removed);
+    }catch(e){setNote(e.response?.data?.error||"Unable to confirm change. Check account status.")}
+    finally{await loadUsers();setBusy(false)}
+  }
   const [creating, setCreating] = useState(false);
   const [security,setSecurity] = useState(false);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const filtered=users.filter(u=>(!role||role===u.role)&&(!state||Boolean(u.disabled_at)===(state==="inactive"))&&
+    [u.full_name,u.email,u.user_id].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   async function loadUsers() {
     try {
       setLoading(true);
@@ -2221,7 +2270,7 @@ function UsersPage() {
 
       setUsers(response.data || []);
     } catch (err) {
-      console.error(err);
+      setNote("Could not load users. Refresh to retry.");setUsers([]);
     } finally {
       setLoading(false);
     }
@@ -2285,27 +2334,35 @@ function UsersPage() {
 
         <StatCard
           icon={Activity}
-          label="SYSTEM"
-          value="ACTIVE"
-          text
+          label="INACTIVE" value={users.filter(u=>u.disabled_at).length}
         />
 
       </div>
 
+      <AccessHistory key={users.filter(u=>u.disabled_at).length}/>
       <section className="panel">
+        <div className="work-tools">
+          <input type="search" aria-label="Find user" placeholder="Find name, email or user ID" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <select aria-label="Filter role" value={role} onChange={e=>setRole(e.target.value)}><option value="">All roles</option>
+            {["admin","investigator","forensic_analyst","legal_staff"].map(r=><option key={r} value={r}>{r.replaceAll("_"," ")}</option>)}</select>
+          <select aria-label="Account state" value={state} onChange={e=>setState(e.target.value)}>
+            <option value="">All accounts</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+          <button className="ghost-button" onClick={()=>{setNote("");loadUsers()}}>Refresh</button>
+        </div>
+        <p role="status">{note}</p>
 
         <PanelHeader
-          title="AUTHORIZED USERS"
+          title={"ACCOUNTS · "+filtered.length}
           icon={UsersRound}
         />
 
         {loading ? (
           <Loading />
-        ) : users.length === 0 ? (
+        ) : filtered.length === 0 ? (
           <EmptyState
             icon={UsersRound}
             title="NO USERS"
-            description="No users are currently available."
+            description="Try another name, state or role."
           />
         ) : (
           <div className="table-wrap">
@@ -2316,17 +2373,17 @@ function UsersPage() {
                   <th>NAME</th>
                   <th>EMAIL</th>
                   <th>ROLE</th>
-                  <th>CREATED</th>
+                  <th>CREATED</th><th>ACCESS</th>
                 </tr>
               </thead>
 
               <tbody>
-                {users.map(user => (
+                {filtered.map(user => (
                   <tr key={user.user_id}>
 
                     <td>
                       <strong>
-                        {user.full_name}
+                        {user.full_name} · #{user.user_id}
                       </strong>
                     </td>
 
@@ -2346,6 +2403,7 @@ function UsersPage() {
                       )}
                     </td>
 
+                    <td>{user.role!=="admin"&&!user.disabled_at&&<button className="ghost-button" disabled={busy} onClick={()=>revoke(user)}>Sign out sessions</button>} {user.role==="admin"?"Protected":<button className={user.disabled_at?"ghost-button":"work-danger"} disabled={busy} onClick={()=>toggle(user)}>{user.disabled_at?"Restore":"Deactivate"}</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -2371,212 +2429,26 @@ function AssignmentsPage() {
   const [caseId, setCaseId] =
     useState("");
 
-  const [userId, setUserId] =
-    useState("");
-
-  const [assignments, setAssignments] =
-    useState([]);
-
-  async function load() {
-    try {
-      const [casesRes, usersRes] =
-        await Promise.all([
-          getCases(),
-          getUsers(),
-        ]);
-
-      setCases(casesRes.data || []);
-
-      setUsers(
-        (usersRes.data || []).filter(
-          user =>
-            ["investigator","forensic_analyst","legal_staff"].includes(user.role)
-        )
-      );
-    } catch (err) {
-      console.error(err);
-    }
-  }
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  async function loadAssignments(id) {
-    if (!id) return;
-
-    try {
-      const response =
-        await getCaseAssignments(id);
-
-      setAssignments(
-        response.data?.assignments || []
-      );
-    } catch (err) {
-      console.error(err);
-    }
-  }
-
-  async function handleAssign(event) {
-    event.preventDefault();
-
-    if (!caseId || !userId) return;
-
-    try {
-await assignCase(
-  caseId,
-  Number(userId)
-);
-      await loadAssignments(caseId);
-
-      alert("CASE ASSIGNED");
-    } catch (err) {
-      alert(
-        err.response?.data?.error ||
-        "Assignment failed"
-      );
-    }
-  }
-
-  return (
-    <PageShell>
-
-      <PageHeader
-        eyebrow="FORENSIC CORE"
-        title="Case Assignments"
-        description="Assign cases to investigators, analysts or legal staff."
-      />
-
-      <section className="panel">
-
-        <PanelHeader
-          title="ASSIGN INVESTIGATOR"
-          icon={UsersRound}
-        />
-
-        <form
-          className="form-grid"
-          onSubmit={handleAssign}
-        >
-
-          <div>
-            <label>CASE</label>
-
-            <select
-              value={caseId}
-              onChange={(e) => {
-                setCaseId(e.target.value);
-                loadAssignments(
-                  e.target.value
-                );
-              }}
-              required
-            >
-              <option value="">
-                Select case
-              </option>
-
-              {cases.map(c => (
-                <option
-                  key={c.case_id}
-                  value={c.case_id}
-                >
-                  {c.case_number} — {c.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label>CASE MEMBER</label>
-
-            <select
-              value={userId}
-              onChange={(e) =>
-                setUserId(e.target.value)
-              }
-              required
-            >
-              <option value="">
-                Select case member
-              </option>
-
-              {users.map(user => (
-                <option
-                  key={user.user_id}
-                  value={user.user_id}
-                >
-                  {user.full_name} · {user.role}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button className="primary-button">
-            ASSIGN CASE
-          </button>
-
-        </form>
-
-      </section>
-
-      {caseId && (
-        <section className="panel">
-
-          <PanelHeader
-            title="CURRENT ASSIGNMENTS"
-            icon={Activity}
-          />
-
-          {assignments.length === 0 ? (
-            <EmptyState
-              icon={UsersRound}
-              title="NO ASSIGNMENTS"
-              description="This case has no assigned members."
-            />
-          ) : (
-            <div className="assignment-list">
-
-              {assignments.map(item => (
-                <div
-                  className="assignment-item"
-                  key={item.assignment_id}
-                >
-                  <div className="avatar">
-                    {item.full_name
-                      ?.charAt(0)
-                      .toUpperCase()}
-                  </div>
-
-                  <div>
-                    <strong>
-                      {item.full_name}
-                    </strong>
-
-                    <span>
-                      {item.email} · {item.role}
-                    </span>
-                  </div>
-
-                  <StatusBadge
-                    status="assigned"
-                  />
-                </div>
-              ))}
-
-            </div>
-          )}
-
-        </section>
-      )}
-
-    </PageShell>
-  );
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    Promise.all([getCases(),getUsers()]).then(([c,u])=>{
+      setCases(c.data);setUsers(u.data.filter(x=>x.role!=="admin"));
+    }).catch(()=>setError("Could not load cases or users. Reload to retry."));
+  },[]);
+  return <PageShell>
+    <PageHeader eyebrow="ADMINISTRATION" title="Case access" description="Grant or remove access for individual case members."/>
+    <section className="panel rc-members">
+      {error&&<p role="alert">{error}</p>}
+      <label>Case
+        <select aria-label="Choose case" value={caseId} onChange={e=>setCaseId(e.target.value)}>
+          <option value="">Select a case</option>
+          {cases.map(c=><option key={c.case_id} value={c.case_id}>{c.case_number} · {c.title}</option>)}
+        </select>
+      </label>
+      {caseId&&<Membership key={caseId} caseId={caseId} users={users}/>}
+    </section>
+  </PageShell>;
 }
-
-/* =========================================================
-   PAGE SHELL
-   ========================================================= */
 
 function PageShell({ children }) {
   return (
@@ -2829,7 +2701,7 @@ function AppRoutes() {
 
         <Route
           path="/assignments"
-          element={<AssignmentsPage />}
+          element={<ProtectedRoute adminOnly><AssignmentsPage /></ProtectedRoute>}
         />
 
 	<Route

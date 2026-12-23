@@ -11,7 +11,43 @@ for port in (18545,15000,15173):
         if sock.connect_ex(('127.0.0.1',port)) == 0:
             raise SystemExit('Stop the demo before updating.')
 PY
+grep -q "node backend/scripts/workspaceMigration.js" run-demo.sh || { echo "Upgrade the demo with the full v1.1 installer first."; exit 1; }
 files=(
+ai-engine/preview_media.py
+backend/src/controllers/evidenceController.js
+backend/src/services/auditFindings.js
+backend/src/services/changePassword.js
+backend/src/services/preview.js
+backend/src/services/reviewSummary.js
+database/migrations/024_review.sql
+frontend/src/components/AccountTools.jsx
+frontend/src/components/CaseActivity.jsx
+frontend/src/components/ReviewSummary.jsx
+frontend/src/components/auditEvents.mjs
+frontend/src/pages/MasterAudit.jsx
+runtime/test_formats.cjs
+runtime/test_preview_guard.cjs
+runtime/test_rc2.cjs
+runtime/test_rc3.py
+runtime/test_rc6.cjs
+runtime/test_rc7.cjs
+runtime/test_rc8.cjs
+backend/scripts/workspaceMigration.js
+database/migrations/023_workspace.sql
+backend/src/controllers/workspace.js
+backend/src/controllers/custodyController.js
+backend/src/middleware/authMiddleware.js
+backend/src/routes/caseAssignmentRoutes.js
+backend/src/routes/casesRoutes.js
+frontend/src/App.css
+frontend/src/components/Workspace.jsx
+frontend/src/components/registry.mjs
+frontend/src/components/Sidebar.jsx
+frontend/src/components/Topbar.jsx
+frontend/src/pages/Dashboard.jsx
+frontend/src/pages/Cases.jsx
+frontend/src/pages/CaseDetails.jsx
+runtime/test_workspace.cjs
 backend/src/middleware/uploadMiddleware.js
 backend/src/services/custodyReferences.js
 frontend/src/components/EvidenceName.jsx
@@ -58,11 +94,12 @@ trap rollback ERR
 trap 'rollback; exit 130' INT TERM
 for file in "${files[@]}"; do
   changed+=("$file")
-  install -m 600 "$src/$file" "$file"
+  install -D -m 600 "$src/$file" "$file"
   if [[ $file == backend/*.js ]]; then node --check "$file"; fi
 done
 node --test runtime/test_*.cjs
 ./forensic-ai/bin/python3 runtime/test_pipeline.py
+./forensic-ai/bin/python3 runtime/test_rc3.py
 VITE_API_URL=http://127.0.0.1:15000/api npm --prefix frontend run build
 trap - ERR INT TERM
 echo "Reviewer update completed."

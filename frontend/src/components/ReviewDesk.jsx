@@ -1,3 +1,4 @@
+import {PasswordButton} from "./AccountTools";
 import EvidenceName from "./EvidenceName";
 import { suggestedName } from "./filename.mjs";
 import { useEffect, useState } from "react";
@@ -94,7 +95,7 @@ export function ReviewDesk({user, logout}) {
       if (!request.signal.aborted) {setRows([]);setStatus("error");}
     }
   }
-  useEffect(()=>{load();return ()=>pending.current?.abort();},[]);
+  useEffect(()=>{load();window.addEventListener("focus",load);return ()=>{window.removeEventListener("focus",load);pending.current?.abort()};},[]);
   const cases = [...new Set(rows.map(row=>String(row.case_id)))];
   const filtered = rows.filter(row => (!scope || scope===String(row.case_id)) &&
     [row.evidence_id,row.file_name,suggestedName(row.file_name),row.sha256_hash].some(value=>String(value??"").toLowerCase().includes(query.trim().toLowerCase())));
@@ -114,6 +115,7 @@ export function ReviewDesk({user, logout}) {
         <a href="#record" onClick={()=>setTab("custody")}><History/>Custody history</a>
       </nav>
       <footer><b>{user.full_name || user.email}</b><small>{legal?"Legal staff":"Forensic analyst"}</small>
+        <PasswordButton/>
         <button onClick={logout}><LogOut/>Sign out</button>
       </footer>
     </aside>

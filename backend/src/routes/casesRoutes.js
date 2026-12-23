@@ -34,4 +34,7 @@ router.get(
   casesController.getCaseById
 );
 
+router.patch("/:id/status",verifyToken,requireRole("admin"),require("../controllers/workspace").status);
+router.get("/:id/timeline",verifyToken,requireRole("admin","investigator"),require("../controllers/workspace").timeline);
+router.patch("/:id/priority",verifyToken,requireRole("admin"),require("../controllers/workspace").priority);
 module.exports = router;

@@ -93,6 +93,8 @@ router.get("/:id/review-history", verifyToken, reviewers, requireCaseAccess, ana
 router.post("/:id/review-history", verifyToken, requireRole("forensic_analyst"), requireCaseAccess, analysis.repeat);
 
 const readers = [verifyToken, requireRole("investigator", "admin"), requireCaseAccess];
+router.get("/:id/preview-history", verifyToken, requireRole("admin"), requireCaseAccess, require("../services/preview").history);
+router.get("/:id/preview", ...readers, require("../services/preview").preview);
 router.get("/:id/analyses", ...readers, analysis.list);
 router.post("/:id/analyses", ...readers, analysis.repeat);
 

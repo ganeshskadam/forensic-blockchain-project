@@ -1,3 +1,7 @@
+import {Priority} from "../components/ReviewSummary";
+import CaseActivity from "../components/CaseActivity";
+import {StatusControl} from "../components/Workspace";
+import {useAuth} from "../auth/AuthContext";
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -14,6 +18,7 @@ import {
 import { getCase } from '../api/cases';
 
 export default function CaseDetails() {
+  const {user}=useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -110,12 +115,15 @@ export default function CaseDetails() {
 
         <div className="case-status-large">
           <span className="status-dot" />
-          {String(caseData.status || 'ACTIVE').toUpperCase()}
+          {String(caseData.status || 'Unknown').toUpperCase()}
         </div>
 
       </div>
 
       {/* CASE SUMMARY */}
+      {user?.role==="admin"&&<StatusControl record={caseData} onChange={setCaseData}/>}
+      <Priority key={caseData.case_id} record={caseData} admin={user?.role==="admin"} onChange={setCaseData}/>
+      <CaseActivity record={caseData} id={caseData.case_id} key={caseData.case_id+"-"+caseData.status+"-"+caseData.review_priority}/>
       <div className="case-details-grid">
 
         <section className="panel case-summary-panel">
@@ -144,7 +152,7 @@ export default function CaseDetails() {
               icon={ShieldCheck}
               label="STATUS"
               value={String(
-                caseData.status || 'ACTIVE'
+                caseData.status || 'Unknown'
               ).toUpperCase()}
             />
 
@@ -187,7 +195,7 @@ export default function CaseDetails() {
 
             <button
               className="case-tool"
-              onClick={() => navigate('/evidence')}
+              onClick={() => navigate('/evidence?case='+caseData.case_id)}
             >
               <span className="case-tool-icon">
                 <FileSearch size={18} />
@@ -263,32 +271,6 @@ export default function CaseDetails() {
       </section>
 
       {/* AI PLACEHOLDER — NEXT PHASE */}
-      <section className="panel ai-case-panel">
-
-        <div className="ai-case-badge">
-          AI
-        </div>
-
-        <div>
-          <span className="panel-kicker">
-            AI INVESTIGATION ENGINE
-          </span>
-
-          <h2>Forensic Intelligence Assistant</h2>
-
-          <p>
-            AI-assisted case analysis, evidence correlation,
-            investigation summaries and anomaly detection
-            will be available here.
-          </p>
-        </div>
-
-        <span className="ai-coming-soon">
-          AI MODULE
-        </span>
-
-      </section>
-
     </div>
   );
 }

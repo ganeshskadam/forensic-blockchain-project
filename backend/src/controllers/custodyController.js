@@ -229,7 +229,7 @@ exports.addCustodyEvent = async (req, res) => {
                                   AND ca.user_id = u.user_id
                             ) AS assigned_to_case
                         FROM users u
-                        WHERE u.user_id = $1
+                        WHERE u.user_id = $1 AND u.disabled_at IS NULL
                     `, [recipient, caseId]);
 
                     if (recipientResult.rowCount !== 1) {

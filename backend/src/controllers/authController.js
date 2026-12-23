@@ -209,11 +209,12 @@ exports.login = async (req, res) => {
 
   try {
     const result = await pool.query(
-      "SELECT * FROM users WHERE email = $1",
+      "SELECT * FROM users WHERE email = $1 AND disabled_at IS NULL",
       [email]
     );
 
     if (result.rows.length === 0) {
+      await require("../services/reviewSummary").failure();
       return res.status(401).json({
         error: "Invalid email or password"
       });
@@ -228,6 +229,7 @@ exports.login = async (req, res) => {
     );
 
     if (!validPassword) {
+      await require("../services/reviewSummary").failure();
       return res.status(401).json({
         error: "Invalid email or password"
       });
@@ -237,6 +239,7 @@ exports.login = async (req, res) => {
     const token = jwt.sign(
       {
         user_id: user.user_id,
+        session_version: user.session_version,
         role: user.role,
         email: user.email
       },
@@ -270,7 +273,7 @@ exports.login = async (req, res) => {
 exports.getAllUsers = async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT user_id, full_name, email, role, created_at
+      `SELECT user_id, full_name, email, role, created_at, disabled_at, session_version
        FROM users
        ORDER BY created_at DESC`
     );
