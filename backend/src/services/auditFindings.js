@@ -40,7 +40,8 @@ function findings(module){
   const [heading,keys,guide]=def;
   const lines=typeof module.stdout==="string"?module.stdout.split(/\r?\n/).map(x=>x.trim()):[];
   const metrics=table(lines,heading,new Set(keys.split(" ")));
-  const classifications=table(lines,"CLASSIFICATION SUMMARY",classes);
+  const allowed=module.name==="Custody Integrity" ? new Set([...classes,"REVIEW","TIMESTAMP_REVIEW"]) : classes;
+  const classifications=table(lines,"CLASSIFICATION SUMMARY",allowed);
   const replay=heading.endsWith("JOURNAL SUMMARY")&&module.exit_code===2&&
     module.status==="REVIEW_REQUIRED"&&lines.includes("REVIEW_REQUIRED: replica events verified, historical findings retained.");
   return {metrics,classifications,guide,replay};
