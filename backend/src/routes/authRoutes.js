@@ -28,4 +28,9 @@ router.patch("/users/:id/access", ...admin, require("../controllers/workspace").
 router.get("/access-events", ...admin, require("../controllers/workspace").events);
 router.post("/users/:id/sign-out",...admin,require("../controllers/workspace").signOut);
 router.get("/review-summary",...admin,require("../services/reviewSummary").summary);
+router.get("/recovery-history", ...admin, require("../services/recoveryHistory").history);
+const legacy = require("../services/legacyReviews");
+router.get("/legacy-reviews", ...admin, legacy.list);
+router.post("/legacy-reviews", ...admin, legacy.record);
+router.post("/recovery-report", ...admin, require("../services/recoveryReport").download);
 module.exports = router;

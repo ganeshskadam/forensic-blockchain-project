@@ -39,6 +39,7 @@ def backup():
     (out/"SHA256.json").write_text(json.dumps(files,indent=2))
     print("Private backup:",out)
     print("Keep this folder offline. It contains evidence and secrets.")
+    return out
 def verify_backup(out):
     out=out.resolve()
     files=json.loads((out/"SHA256.json").read_text())
@@ -51,7 +52,7 @@ def verify_backup(out):
     if "state/baseline.dump" not in files:
         print("WARNING: legacy backup lacks baseline.dump. Historical journal verification requires the matching original baseline.")
     print("Backup verified",len(files),"files")
-def restore(out):
+def restore(out, rehearsal=False):
     verify_backup(out)
     out=out.resolve()
     saved=dotenv_values(out/"backend.env")
@@ -72,7 +73,8 @@ def restore(out):
     set_key(str(dest/"backend/.env"),"DB_NAME",new)
     (dest/"runtime/state/database").write_text(new)
     print("Restore created:",dest)
-    print("Run its run-demo.sh; it checks original deployment, block and replay receipts.")
+    if not rehearsal: print("Run its run-demo.sh; it checks original deployment, block and replay receipts.")
+    return dest
 def candidates():
     root=Path("backend/uploads/evidence").resolve()
     with conn() as c:
@@ -100,6 +102,9 @@ verify=sub.add_parser("verify-backup");verify.add_argument("folder",type=Path)
 recover=sub.add_parser("restore");recover.add_argument("folder",type=Path)
 sub.add_parser("orphans")
 move=sub.add_parser("quarantine");move.add_argument("name");move.add_argument("sha256")
+rehearsal=sub.add_parser("recovery-plan")
+rehearsal.add_argument("--screenshot", type=Path, help="Absolute path to candidate under home")
+rehearsal.add_argument("--create-copy",action="store_true")
 a=parser.parse_args()
 if a.op=="backup": backup()
 elif a.op=="verify-backup": verify_backup(a.folder)
@@ -107,3 +112,6 @@ elif a.op=="restore": restore(a.folder)
 elif a.op=="orphans":
     for p in candidates(): print(json.dumps({"name":p.name,"sha256":digest(p),"size":p.stat().st_size}))
 elif a.op=="quarantine": quarantine(a.name,a.sha256)
+elif a.op=="recovery-plan":
+    import recovery9
+    recovery9.run(a,base,conn,backup,restore)

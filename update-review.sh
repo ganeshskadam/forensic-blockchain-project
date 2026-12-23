@@ -13,6 +13,21 @@ for port in (18545,15000,15173):
 PY
 grep -q "node backend/scripts/workspaceMigration.js" run-demo.sh || { echo "Upgrade the demo with the full v1.1 installer first."; exit 1; }
 files=(
+backend/src/services/legacyReviews.js
+backend/src/services/recoveryHistory.js
+backend/src/services/recoveryReport.js
+database/migrations/025_legacy_reviews.sql
+frontend/src/components/LegacyReviews.jsx
+frontend/src/components/RecoveryExport.jsx
+frontend/src/components/RecoveryHistory.jsx
+frontend/src/components/auditOverview.mjs
+runtime/recovery9.py
+runtime/test_rc9_export.cjs
+runtime/test_rc9_legacy.cjs
+runtime/test_rc9_overview.cjs
+runtime/test_recovery9.py
+runtime/test_recovery_history.cjs
+runtime/offline.py
 ai-engine/preview_media.py
 backend/src/controllers/evidenceController.js
 backend/src/services/auditFindings.js
@@ -98,6 +113,7 @@ for file in "${files[@]}"; do
   if [[ $file == backend/*.js ]]; then node --check "$file"; fi
 done
 node --test runtime/test_*.cjs
+./forensic-ai/bin/python3 runtime/test_recovery9.py
 ./forensic-ai/bin/python3 runtime/test_pipeline.py
 ./forensic-ai/bin/python3 runtime/test_rc3.py
 VITE_API_URL=http://127.0.0.1:15000/api npm --prefix frontend run build
