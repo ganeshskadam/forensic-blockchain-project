@@ -1,0 +1,13 @@
+.rcRegistry{border:1px solid #28504a;background:#0b1918;color:#e2f2ef;padding:18px;border-radius:12px;margin:16px 0;overflow-wrap:anywhere}
+.rcRegistry summary{font-weight:650;font-size:17px;cursor:pointer;color:#54edc4}
+.rcRegistry p{color:#bdcfca;font-size:14px;margin:14px 0}
+.rcRegistry form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));align-items:end}
+.rcRegistry label{font-size:14px}
+.rcRegistry input,.rcRegistry button{box-sizing:border-box;display:block;background:#112826;color:inherit;border:1px solid #466a63;padding:10px;border-radius:7px;font:inherit}
+.rcRegistry input{width:100%;margin-top:6px}
+.rcRegistry button{cursor:pointer;color:#8cf6dc;font-size:14px}
+.rcRegistry button:hover{background:#1b4039}
+.rcRegistry form button{background:#51ecc0;color:#062520;font-weight:650}
+.rcRegistry article{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:16px 0;border-top:1px solid #25423b;margin-top:12px;line-height:1.6;font-size:14px}
+.rcRegistry article div{flex:1 1 260px;min-width:0}
+.rcRegistry article span{color:#ffda99}

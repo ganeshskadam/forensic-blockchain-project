@@ -1,0 +1,115 @@
+// Isolated PostgreSQL rehearsal. No SMTP or persistent application records.
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const pool=require("../backend/src/db");
+const registry=require("../backend/src/services/employeeRegistry");
+const flow=require("../backend/src/services/enrollment");
+const pair=["DEMO-1","demo@example.invalid"];
+async function check(){
+  const db=await pool.connect();
+  try{
+    await db.query("SET search_path TO pg_temp");
+    await db.query("CREATE TEMP TABLE users(user_id serial PRIMARY KEY, full_name text, email varchar(150) UNIQUE,password_hash text,role text,disabled_at timestamptz,session_version integer NOT NULL DEFAULT 0)");
+    await db.query("INSERT INTO users(email,role) VALUES ('admin@example.invalid','admin')");
+    for(const name of ["026_employee_registry","027_enrollment"]){
+      const sql=fs.readFileSync(path.join(__dirname,"../database/migrations",name+".sql"),"utf8");
+      await db.query(sql.replaceAll("CREATE TABLE IF NOT EXISTS","CREATE TEMP TABLE IF NOT EXISTS"));
+    }
+    await db.query("CREATE TEMP TABLE workspace_events(actor_id integer,target_id integer,action text)");
+    const migration=fs.readFileSync(path.join(__dirname,"../database/migrations/028_authenticator.sql"),"utf8");
+    await db.query(migration);
+    pool.query=db.query.bind(db);
+    pool.connect=async()=>({query:pool.query,release(){}});
+    const response=()=>({code:200,status(n){this.code=n;return this},set(){return this},json(data){this.data=data}});
+    const user={user_id:1,role:"admin"};
+    const employee_id=pair[0];
+    const body={employee_id,email:pair[1],full_name:"Demo",department:"Lab",designation:"Investigator"};
+    const run=async(fn,body,code)=>{
+      const res=response();
+      await fn({user,body},res);
+      assert.equal(res.code,code);
+      return res.data;
+    };
+    await run(registry.add,body,201);
+    const approve={employee_id,decision:"approve"};
+    const inbox=[];
+    const send=m=>inbox.push(m);
+    const decide=flow.decisionHandler(send);
+    await run(decide,approve,409);
+    await flow.issue([pair[0],"wrong@example.invalid"],false,send);
+    await flow.issue(pair,true,send);
+    assert.equal(inbox.length,0);
+    await flow.issue(pair,false,send);
+    await flow.issue(pair,false,send);
+    assert.equal(inbox.length,1);
+    const otp=inbox[0].code;
+    assert.equal(await flow.confirm(pair,false,otp),true);
+    assert.equal(await flow.confirm(pair,false,otp),false);
+    await run(decide,approve,200);
+    await run(decide,approve,409);
+    assert.equal(inbox.length,2);
+    assert.equal(inbox[1].setup,true);
+    await flow.issue(pair,true,send);
+    assert.equal(inbox.length,2);
+    const code=inbox[1].code;
+    const password=require("node:crypto").randomBytes(18).toString("hex");
+    assert.equal(await flow.confirm(pair,false,code),false);
+    assert.equal(await flow.confirm(pair,true,code,password),true);
+    assert.equal(await flow.confirm(pair,true,code,password),false);
+    const [entry]=await run(registry.list,{},200);
+    assert.equal(entry.linked,true);
+    assert.equal(entry.code_mac,undefined);
+    const {rows}=await db.query("SELECT role FROM users WHERE email=$1",[pair[1]]);
+    assert.deepEqual(rows,[{role:"investigator"}]);
+    // Use a throwaway signing key so rehearsal sessions cannot authenticate to the demo.
+    process.env.JWT_SECRET=require("node:crypto").randomBytes(32).toString("hex");
+    process.env.JWT_EXPIRES_IN="5m";
+    const factor=require("../backend/src/services/secondFactor");
+    const a=require("../backend/src/services/authenticator");
+    const controller=require("../backend/src/controllers/authController");
+    const login=()=>run(controller.login,{email:pair[1],password},200);
+    const enrollment=await login();
+    assert.ok(enrollment.stage==="enroll" && !enrollment.token);
+    const bits=[...enrollment.manual].map(c=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
+    const seed=Buffer.from(bits.match(/.{8}/g).map(b=>parseInt(b,2)));
+    const appCode=a.token(seed,Math.floor(Date.now()/30000));
+    const verified=await run(factor.verify,{challenge:enrollment.challenge,code:appCode},200);
+    assert.ok(verified.token && verified.codes.length===8);
+    await run(factor.verify,{challenge:enrollment.challenge,code:appCode},409);
+    const again=await login();
+    assert.ok(again.stage==="verify" && !again.token);
+    await run(factor.verify,{challenge:again.challenge,code:appCode},400);
+    const replacement=await run(factor.verify,{challenge:again.challenge,code:verified.codes[0]},200);
+    assert.ok(replacement.stage==="enroll" && !replacement.token);
+    const newBits=[...replacement.manual].map(c=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
+    const newSeed=Buffer.from(newBits.match(/.{8}/g).map(b=>parseInt(b,2)));
+    const changed=await run(factor.verify,{challenge:replacement.challenge,code:a.token(newSeed,Math.floor(Date.now()/30000))},200);
+    assert.ok(changed.token && changed.codes.length===8);
+    const next=await login();
+    await run(factor.verify,{challenge:next.challenge,code:verified.codes[0]},400);
+    const email="admin@example.invalid";
+    await db.query("UPDATE users SET password_hash=(SELECT password_hash FROM users WHERE email=$1) WHERE user_id=1",[pair[1]]);
+    const adminLogin=()=>run(controller.login,{email,password,enroll:true},200);
+    const activate=async step=>{
+      assert.ok(step.stage==="enroll" && !step.token);
+      const bits=[...step.manual].map(c=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
+      const key=Buffer.from(bits.match(/.{8}/g).map(b=>parseInt(b,2)));
+      return run(factor.verify,{challenge:step.challenge,code:a.token(key,Math.floor(Date.now()/30000))},200);
+    };
+    const first=await activate(await adminLogin());
+    assert.ok(first.emergency && first.codes.length===8);
+    const second=await db.query("INSERT INTO users(email,role,mfa_secret) VALUES ('second@example.invalid','admin','test') RETURNING user_id");
+    const assisted=response();
+    await factor.assist({user:{user_id:1,session_version:1},body:{target:second.rows[0].user_id,version:0}},assisted);
+    assert.equal(assisted.code,409);
+    const reset=await run(factor.verify,{challenge:(await adminLogin()).challenge,code:first.emergency},200);
+    const replaced=await activate(reset);
+    assert.ok(replaced.emergency && replaced.emergency!==first.emergency);
+    await run(factor.verify,{challenge:(await adminLogin()).challenge,code:first.emergency},400);
+    console.log("Admin self-recovery, cross-admin denial and old key rejection passed.");
+    console.log("Password, authenticator, replay and recovery checks passed.");
+    console.log("PostgreSQL enrollment rehearsal passed. Temporary tables only.");
+  }finally{db.release(true)}
+}
+check().catch(e=>{console.error(e.code||e.message);process.exitCode=1}).finally(()=>pool.end());

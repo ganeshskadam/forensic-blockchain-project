@@ -1,0 +1,17 @@
+.fcVideo{margin:12px 0;padding:14px;background:#0b1725;border:1px solid #304259;border-radius:14px;color:#bfd2e4;font-size:13px;min-width:0}
+.fcVideo b{color:#74e8c8;font-size:15px}
+.fcVideo strong{font:15px monospace;color:#fff}
+.fcVRow{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:9px 0}
+.fcVRow select{width:auto}
+.fcStrip{display:flex;overflow-x:auto;gap:7px;padding:7px 0}
+.fcVideo .fcStrip button{display:grid;flex:none;padding:4px;gap:3px;text-align:center;background:#132335;border:2px solid transparent;color:#c7dcec;border-radius:8px}
+.fcVideo .fcStrip button[aria-current]{border-color:#63e5c1;color:#63e5c1}
+.fcVideo .fcStrip canvas{display:block;width:112px;height:63px;border-radius:4px}
+.fcGraph{height:78px;position:relative;background:repeating-linear-gradient(0deg,#22374d 0 1px,transparent 1px 19px),#05111d}
+.fcVideo .fcGraph svg,.fcVideo .fcGraph input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
+.fcGraph input{opacity:0;cursor:crosshair}
+.fcGraph:focus-within{outline:2px solid #56dabe}
+.fcGraph span{position:absolute;top:0;bottom:0;border-left:2px solid white}
+.fcVideo details{padding:9px 0;border-top:1px solid #324459}
+.fcVideo summary{cursor:pointer;color:#dceaf8}
+.fcVideo details button{margin:3px}

@@ -1,3 +1,6 @@
+import SecurityOverview from "./components/SecurityOverview";
+import Directory from "./components/Directory";
+import EmployeeRegistry from "./components/EmployeeRegistry";
 import {Preview} from "./components/AccountTools";
 import EvidenceName from "./components/EvidenceName";
 import AdminSecurity from "./components/AdminSecurity";
@@ -10,7 +13,6 @@ import {
   Route,
   Routes,
   useLocation,
-  useNavigate,
 } from "react-router-dom";
 
 import { useEffect, useRef, useState } from "react";
@@ -21,7 +23,7 @@ import {
 } from "./auth/AuthContext";
 
 import ProtectedRoute from "./auth/ProtectedRoute";
-import { login } from "./api/auth";
+import Login from "./pages/Access";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import Cases from './pages/Cases';
@@ -88,136 +90,6 @@ import "./App.css";
 /* =========================================================
    LOGIN
    ========================================================= */
-
-function Login() {
-  const navigate = useNavigate();
-  const { loginUser } = useAuth();
-
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-
-    setError("");
-    setLoading(true);
-
-    try {
-      const response = await login(email, password);
-
-      loginUser(
-        response.data.token,
-        response.data.user
-      );
-
-      navigate("/dashboard", { replace: true });
-    } catch (err) {
-      setError(
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        "Authentication failed"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <main className="login-screen">
-      <div className="login-container">
-
-        <div className="login-brand">
-          <div className="login-brand-mark">
-            F
-          </div>
-
-          <div>
-            <div className="login-brand-title">
-              FORENSIC // CORE
-            </div>
-
-            <div className="login-brand-subtitle">
-              EVIDENCE MANAGEMENT SYSTEM
-            </div>
-          </div>
-        </div>
-
-        <div className="login-terminal-label">
-          <span className="terminal-cursor">
-            &gt;_
-          </span>
-
-          SECURE AUTHENTICATION
-        </div>
-
-        <section className="login-card">
-
-          <form onSubmit={handleSubmit}>
-
-            <div className="login-field">
-              <label>EMAIL</label>
-
-              <input
-                type="email"
-                value={email}
-                onChange={(e) =>
-                  setEmail(e.target.value)
-                }
-                placeholder="investigator@agency.gov"
-                required
-              />
-            </div>
-
-            <div className="login-field">
-              <label>PASSWORD</label>
-
-              <input
-                type="password"
-                value={password}
-                onChange={(e) =>
-                  setPassword(e.target.value)
-                }
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            {error && (
-              <div className="error-box">
-                <AlertTriangle size={15} />
-                {error}
-              </div>
-            )}
-
-            <button
-              className="primary-button login-button"
-              disabled={loading}
-            >
-              {loading
-                ? "AUTHENTICATING..."
-                : "AUTHENTICATE"}
-            </button>
-
-          </form>
-
-        </section>
-
-        <div className="login-status">
-          <span>▣ JWT SESSION</span>
-          <span>● ROLE VERIFIED</span>
-        </div>
-
-        <div className="system-ready">
-          <span className="status-dot" />
-          SYSTEM READY
-        </div>
-
-      </div>
-    </main>
-  );
-}
 
 /* =========================================================
    SHARED PAGE
@@ -327,7 +199,7 @@ useEffect(() => {
     <PageShell>
 
       <PageHeader
-        eyebrow="FORENSIC CORE"
+        eyebrow="ForensiChain"
         title="Case Registry"
         description="Create, monitor and investigate forensic cases."
         action={
@@ -660,7 +532,7 @@ async function handleVerify(id) {
     <PageShell>
 
      <PageHeader
-  eyebrow="FORENSIC CORE"
+  eyebrow="ForensiChain"
   title="Evidence Registry"
   description="Evidence metadata, AI findings, cryptographic integrity and blockchain registration."
   action={
@@ -778,6 +650,9 @@ async function handleVerify(id) {
 
 		<div
 		  className="evidence-card"
+          tabIndex={0}
+          aria-label={"Open evidence "+item.evidence_id}
+          onKeyDown={e=>{if(e.target===e.currentTarget && e.key==="Enter")setSelected(item)}}
 		  key={item.evidence_id}
 		  onClick={() => setSelected(item)}
 		  style={{ cursor: "pointer" }}
@@ -1520,7 +1395,7 @@ function CustodyPage() {
     <PageShell>
 
       <PageHeader
-        eyebrow="FORENSIC CORE"
+        eyebrow="ForensiChain"
         title="Chain of Custody"
         description="Track every evidence movement and verify its blockchain history."
       />
@@ -1814,7 +1689,7 @@ function VerificationPage() {
     <PageShell>
 
       <PageHeader
-        eyebrow="FORENSIC CORE"
+        eyebrow="ForensiChain"
         title="Blockchain Verification"
         description="Cryptographically verify evidence against its immutable blockchain record."
       />
@@ -1974,7 +1849,7 @@ function ReportsPage() {
     <PageShell>
 
       <PageHeader
-        eyebrow="FORENSIC CORE"
+        eyebrow="ForensiChain"
         title="Investigation Reports"
         description="Unified evidence, AI, blockchain, custody and audit analysis."
       />
@@ -2233,7 +2108,6 @@ function ReportView({ report }) {
    ========================================================= */
 
 function UsersPage() {
-  const [query,setQuery]=useState(""),[role,setRole]=useState(""),[state,setState]=useState("active");
   const [note,setNote]=useState(""),[busy,setBusy]=useState(false);
   async function revoke(u){
     if(!confirm("Sign out all sessions for "+u.email+"? The next request will require sign-in. Assignments stay in place."))return;
@@ -2259,8 +2133,6 @@ function UsersPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const filtered=users.filter(u=>(!role||role===u.role)&&(!state||Boolean(u.disabled_at)===(state==="inactive"))&&
-    [u.full_name,u.email,u.user_id].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   async function loadUsers() {
     try {
       setLoading(true);
@@ -2284,7 +2156,7 @@ function UsersPage() {
     <PageShell>
 
       <PageHeader
-        eyebrow="FORENSIC CORE"
+        eyebrow="ForensiChain"
         title="User Management"
         description="Manage accounts and system roles."
         action={<div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
@@ -2298,6 +2170,8 @@ function UsersPage() {
         </button></div>}
       />
       {security && <AdminSecurity />}
+      <SecurityOverview/>
+      <EmployeeRegistry />
       {creating && <UserForm reload={loadUsers} />}
 
       <div className="stats-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
@@ -2339,81 +2213,9 @@ function UsersPage() {
 
       </div>
 
+      <Directory {...{users,loading,busy,note,revoke,toggle,loadUsers}}
+        refresh={()=>{setNote("");loadUsers()}}/>
       <AccessHistory key={users.filter(u=>u.disabled_at).length}/>
-      <section className="panel">
-        <div className="work-tools">
-          <input type="search" aria-label="Find user" placeholder="Find name, email or user ID" value={query} onChange={e=>setQuery(e.target.value)}/>
-          <select aria-label="Filter role" value={role} onChange={e=>setRole(e.target.value)}><option value="">All roles</option>
-            {["admin","investigator","forensic_analyst","legal_staff"].map(r=><option key={r} value={r}>{r.replaceAll("_"," ")}</option>)}</select>
-          <select aria-label="Account state" value={state} onChange={e=>setState(e.target.value)}>
-            <option value="">All accounts</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-          <button className="ghost-button" onClick={()=>{setNote("");loadUsers()}}>Refresh</button>
-        </div>
-        <p role="status">{note}</p>
-
-        <PanelHeader
-          title={"ACCOUNTS · "+filtered.length}
-          icon={UsersRound}
-        />
-
-        {loading ? (
-          <Loading />
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            icon={UsersRound}
-            title="NO USERS"
-            description="Try another name, state or role."
-          />
-        ) : (
-          <div className="table-wrap">
-
-            <table>
-              <thead>
-                <tr>
-                  <th>NAME</th>
-                  <th>EMAIL</th>
-                  <th>ROLE</th>
-                  <th>CREATED</th><th>ACCESS</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filtered.map(user => (
-                  <tr key={user.user_id}>
-
-                    <td>
-                      <strong>
-                        {user.full_name} · #{user.user_id}
-                      </strong>
-                    </td>
-
-                    <td className="muted">
-                      {user.email}
-                    </td>
-
-                    <td>
-                      <StatusBadge
-                        status={user.role}
-                      />
-                    </td>
-
-                    <td className="muted">
-                      {formatDate(
-                        user.created_at
-                      )}
-                    </td>
-
-                    <td>{user.role!=="admin"&&!user.disabled_at&&<button className="ghost-button" disabled={busy} onClick={()=>revoke(user)}>Sign out sessions</button>} {user.role==="admin"?"Protected":<button className={user.disabled_at?"ghost-button":"work-danger"} disabled={busy} onClick={()=>toggle(user)}>{user.disabled_at?"Restore":"Deactivate"}</button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-          </div>
-        )}
-
-      </section>
-
     </PageShell>
   );
 }
@@ -2589,12 +2391,12 @@ function Detail({
 
 function Loading() {
   return (
-    <div className="loading">
+    <div className="loading" role="status">
       <RefreshCw
         size={18}
         className="spin"
       />
-      LOADING FORENSIC DATA...
+      Loading records…
     </div>
   );
 }
@@ -2641,6 +2443,7 @@ function formatBytes(bytes) {
    ========================================================= */
 
 function AppRoutes() {
+  const location=useLocation();
   const { user, logoutUser } = useAuth();
   if (["forensic_analyst", "legal_staff"].includes(user?.role)) {
     return <ReviewDesk key={user.user_id} user={user} logout={logoutUser} />;
@@ -2676,7 +2479,7 @@ function AppRoutes() {
 	/>
         <Route
           path="/evidence"
-          element={<EvidencePage />}
+          element={<EvidencePage key={location.key} />}
         />
 
         <Route

@@ -1,6 +1,6 @@
 import {PasswordButton} from "./AccountTools";
 import {
-  LayoutDashboard,
+  X, LayoutDashboard,
   FolderSearch,
   FileSearch,
   GitBranch,
@@ -15,7 +15,7 @@ import {
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
-export default function Sidebar() {
+export default function Sidebar({close}) {
   const { user, logoutUser } = useAuth();
 
   const links = [
@@ -74,20 +74,22 @@ if (user?.role === 'admin') {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark">F</div>
+        <img src="/forensichain.png" width="38" height="38" alt="" style={{borderRadius:10}}/>
 
         <div>
-          <div className="brand-title">FORENSIC</div>
-          <div className="brand-subtitle">EVIDENCE CORE</div>
+          <div className="brand-title">ForensiChain</div>
+          <div className="brand-subtitle">Evidence management</div>
         </div>
+        {close&&<button className="close10" aria-label="Close menu" onClick={close}><X size={20}/></button>}
       </div>
 
-      <div className="nav-label">OPERATIONS</div>
+      <div className="nav-label">Workspace</div>
 
       <nav className="sidebar-nav">
         {links.map(({ label, path, icon: Icon }) => (
-          <NavLink
-            key={path}
+          <div key={path}>
+          {path==="/users"&&<div className="nav-label">Administration</div>}
+          <NavLink onClick={close}
             to={path}
             className={({ isActive }) =>
               `nav-item ${isActive ? 'active' : ''}`
@@ -95,7 +97,7 @@ if (user?.role === 'admin') {
           >
             <Icon size={17} />
             <span>{label}</span>
-          </NavLink>
+          </NavLink></div>
         ))}
       </nav>
 
@@ -117,7 +119,7 @@ if (user?.role === 'admin') {
           onClick={logoutUser}
         >
           <LogOut size={16} />
-          TERMINATE SESSION
+          Sign out
         </button>
       </div>
     </aside>

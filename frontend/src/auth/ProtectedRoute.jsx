@@ -10,7 +10,7 @@ export default function ProtectedRoute({
   if (loading) {
     return (
       <div className="loading-screen">
-        INITIALIZING FORENSIC CORE...
+        INITIALIZING ForensiChain...
       </div>
     );
   }

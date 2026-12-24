@@ -1,0 +1,52 @@
+.access10 {
+  color-scheme:dark;display:grid;place-items:center;min-height:100vh;min-height:100dvh;
+  padding:clamp(14px,4vw,70px);font:15px/1.55 system-ui,sans-serif;color:#f1f6ff;
+  background:radial-gradient(ellipse at 24% 42%,#10323b,transparent 58%),#071019;
+}
+.access-frame {width:min(100%,1020px);min-width:0;display:grid;grid-template-columns:46% 54%;border:1px solid #2a404e;
+  border-radius:24px;overflow:hidden;background:#101c29;box-shadow:0 30px 100px #0208106b}
+.access-art {display:flex;flex-direction:column;justify-content:space-between;padding:clamp(28px,3.3vw,46px);
+  border-right:1px solid #2b414f;background:linear-gradient(transparent 96%,#73fae008 96%) 0 0/100% 32px,
+  linear-gradient(90deg,transparent 96%,#73fae008 96%) 0 0/32px 100%,radial-gradient(circle at 50% 46%,#144340,#0c202b 70%)}
+.access-brand,.access-submit,.access-note,.access-field>div {display:flex;align-items:center;gap:12px}
+.access-brand {font-size:21px;font-weight:700;letter-spacing:-.6px}
+.access-brand svg,.access-print,.access-switch button {color:#62e9c8}
+.access-print {width:min(100%,315px);aspect-ratio:1;margin:32px auto;position:relative}
+.access-print svg {position:absolute;width:100%;height:100%;inset:0}
+.access-print svg+svg {width:51%;height:51%;margin:auto;filter:drop-shadow(0 0 22px #47fdd940)}
+.access-copy strong {font-size:22px;letter-spacing:-.65px}
+.access10 p {font-size:15px;line-height:1.6;color:#b3c7d7;margin:8px 0 0}
+.access-panel {padding:clamp(32px,5vw,76px);align-self:center;min-width:0}
+.access-panel h1 {margin:0;letter-spacing:-.04em;font:700 clamp(28px,3vw,38px)/1.2 system-ui}
+.access-panel form {margin-top:30px;display:grid;gap:19px;grid-template-columns:minmax(0,1fr)}
+.access-field label {font:550 14px system-ui;display:block;margin-bottom:8px;color:#e3edf6;letter-spacing:0}
+.access-field>div {background:#0a1520;border:1px solid #344b5f;padding:0 14px;min-height:50px;border-radius:10px;color:#8ca9bc}
+.access-field>div:focus-within {border-color:#55dfc3;box-shadow:0 0 0 3px #55dfc319}
+.access10 .access-field input {width:100%;min-width:0;flex:1;background:transparent;color:white;border:0;font:16px system-ui;padding:12px 0;outline:none;box-shadow:none}
+.access-field input::placeholder {color:#889fb3}
+.access10 button {background:none;border:none;padding:0;font:600 14px system-ui;cursor:pointer}
+.access10 button:focus-visible {outline:2px solid #6edfc7;outline-offset:4px}
+.access10 button:disabled {opacity:.65;cursor:wait}
+.access-field button {display:grid;place-items:center;color:#b7cbda;width:40px;height:44px;margin-right:-10px}
+.access-panel svg {width:19px;height:19px;flex:none}
+.access10 .access-submit {justify-content:center;border-radius:10px;min-height:50px;background:#59e2bd;color:#05211f;margin-top:6px;font-size:15px}
+.access10 .access-submit:hover {background:#87f0d2}
+.access-switch {text-align:center;color:#b0c2d3;margin-top:24px;font-size:14px}
+.access-switch button:hover {text-decoration:underline}
+.access-note {font-size:14px;color:#84f1cc;background:#14332f;border-radius:9px;padding:12px;overflow-wrap:anywhere}
+.access-note[role=alert] {color:#ffb5af;background:#371e25}
+:is(.core10,.rd) .rc-dialog {background:#101e2b;border:1px solid #355164;box-shadow:0 22px 72px #02070da3;max-height:90dvh;overflow:auto}
+:is(.core10,.rd) .rc-dialog input {background:#091521;border-color:#385268}
+.core10 :is(.modal-card,.verification-modal-card) {background:#101e2b;border:1px solid #355164;border-radius:18px;max-width:94vw}
+.core10 .modal-actions {flex-wrap:wrap;gap:12px}
+.core10 .loading {color:#b2cbdc;font:500 15px system-ui;letter-spacing:0}
+@keyframes access-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.access-spin {animation:access-spin 1s linear infinite}}
+@media(prefers-reduced-motion:reduce){.core10 .spin {animation:none}}
+@media(max-width:800px){
+  .access-frame {display:block;max-width:500px;border-radius:18px}
+  .access-art {border-right:0;border-bottom:1px solid #2a414f;padding:22px 26px}
+  .access-copy,.access-print {display:none}
+  .access-panel {padding:28px clamp(18px,5vw,36px) 34px}
+  .access-panel form {margin-top:22px;gap:16px}
+}
