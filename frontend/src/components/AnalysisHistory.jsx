@@ -29,7 +29,7 @@ export default function AnalysisHistory({item,refresh,review=false,readOnly=fals
     <h3>Screening history</h3>
     <p>Rule-based checks. A low score cannot establish authenticity.</p>
     {!readOnly && <button type="button" className="ghost-button" disabled={busy || !rows} onClick={repeat}>
-      {busy ? "Processing…" : "Run screening again"}</button>}
+      {busy ? "Processing…" : rows?.length===0 ? "Run first screening" : "Run screening again"}</button>}
     <span role="status"> {message}</span>
     {rows?.length>=2 && <p>Latest: {rows[0].ai_result} (risk {rows[0].score ?? "unknown"}) · Previous: {rows[1].ai_result} (risk {rows[1].score ?? "unknown"})</p>}
     {rows?.length===0 && <p>No saved results.</p>}

@@ -1,0 +1,13 @@
+.fcLab{margin:12px 0;padding:14px;background:#0b1725;border:1px solid #304259;border-radius:14px;color:#c8d7eb;font-size:14px;min-width:0}
+.fcLab b{color:#79ebc8}
+.fcLab .fcOptions,.fcInspect,.fcBins>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.fcLab .fcOptions{justify-content:flex-start;margin-bottom:14px}
+.fcLab button[aria-pressed=true]{background:#164039;color:#8df6cc;border-color:#5cdda5}
+.fcLab label{display:block;flex:1 1 155px}
+.fcLab input[type=range]{display:block;accent-color:#68e9be;width:100%;padding:0;margin:8px 0}
+.fcLab .v4frame{margin-top:12px}
+.fcLab .fcInspect{padding:12px;background:#07111f;border-radius:10px}
+.fcLab .fcInspect canvas{width:150px;height:150px;max-width:100%;border-radius:6px}
+.fcLab .fcSwatch{display:inline-block;width:15px;height:15px;vertical-align:middle;border:1px solid white}
+.fcLab .fcBins{flex:1 1 260px;min-width:0;font-size:12px}
+.fcLab .fcBins svg{display:block;width:100%;height:100px;margin:6px 0;background:repeating-linear-gradient(0deg,#203048 0 1px,transparent 1px 25px)}

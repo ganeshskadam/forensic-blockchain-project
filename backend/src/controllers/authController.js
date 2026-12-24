@@ -2,8 +2,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const pool = require("../db");
 
-// Register a new user
-exports.register = (req, res) => createUser(req, res, "investigator");
+exports.register = require("../services/employeeRegistry").request;
 
 const { createHash, timingSafeEqual } = require("node:crypto");
 const attempts = new Map();
@@ -235,33 +234,14 @@ exports.login = async (req, res) => {
       });
     }
 
-    // Create JWT
-    const token = jwt.sign(
-      {
-        user_id: user.user_id,
-        session_version: user.session_version,
-        role: user.role,
-        email: user.email
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: process.env.JWT_EXPIRES_IN
-      }
-    );
-
-    res.json({
-      message: "Login successful",
-      token,
-      user: {
-        user_id: user.user_id,
-        full_name: user.full_name,
-        email: user.email,
-        role: user.role
-      }
-    });
+    const resultData=require("../services/secondFactor").begin(user,req.body.enroll);
+    if(resultData.token){
+      await pool.query("INSERT INTO workspace_events(actor_id,target_id,action) VALUES($1,$1,'signed in with password')",[user.user_id]);
+    }
+    return res.set("Cache-Control","no-store").json(resultData);
 
   } catch (err) {
-    console.error("Login error:", err);
+    console.error("Login unavailable. Check authentication configuration.");
 
     res.status(500).json({
       error: "Internal server error"
@@ -272,10 +252,27 @@ exports.login = async (req, res) => {
 // Get all users - admin only
 exports.getAllUsers = async (req, res) => {
   try {
+    res.set("Cache-Control","private, no-store");
     const result = await pool.query(
-      `SELECT user_id, full_name, email, role, created_at, disabled_at, session_version
-       FROM users
-       ORDER BY created_at DESC`
+      `WITH activity AS (
+         SELECT event_id,occurred_at,action,actor_id,target_id,actor_id AS account FROM workspace_events
+         WHERE action=ANY($1::text[])
+         UNION ALL
+         SELECT event_id,occurred_at,action,actor_id,target_id,target_id FROM workspace_events
+         WHERE target_id IS NOT NULL AND target_id<>actor_id AND action=ANY($1::text[])
+       ), ranked AS (
+         SELECT *,row_number() OVER (PARTITION BY account ORDER BY event_id DESC) AS position FROM activity
+       ), summary AS (
+         SELECT account,max(occurred_at) FILTER (WHERE actor_id=account AND action=ANY($2::text[])) AS last_login_at,
+           json_agg(json_build_object('id',event_id,'at',occurred_at,'action',action,
+             'actor',actor_id,'target',target_id) ORDER BY event_id DESC) FILTER (WHERE position<=10) AS history
+         FROM ranked GROUP BY account
+       )
+       SELECT user_id,full_name,email,role,created_at,disabled_at,session_version,mfa_required,
+         (mfa_secret IS NOT NULL) AS has_authenticator,last_login_at,coalesce(history,'[]'::json) AS security_history
+       FROM users LEFT JOIN summary ON account=user_id ORDER BY created_at DESC,user_id DESC`,
+      [require("../services/securityOverview").eventNames,
+       ["signed in with password","authenticator verified","enabled authenticator","replaced authenticator"]]
     );
 
     res.json(result.rows);
@@ -287,4 +284,11 @@ exports.getAllUsers = async (req, res) => {
       error: "Internal server error"
     });
   }
+};
+
+exports.assistAuthenticator=async(req,res)=>{
+  try{
+    if(!await approveAdmin(req,res))return;
+    return await require("../services/secondFactor").assist(req,res);
+  }catch{return res.status(503).json({error:"Recovery unavailable."})}
 };

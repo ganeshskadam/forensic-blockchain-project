@@ -66,7 +66,7 @@ export function UserForm({ reload }) {
 }
 
 import { useRef } from "react";
-import { Fingerprint, LogOut, RefreshCw, Search, FolderOpen, Files, History, ShieldAlert, FileText } from "lucide-react";
+import { LogOut, RefreshCw, Search, FolderOpen, Files, History, ShieldAlert, FileText } from "lucide-react";
 import "./ReviewDesk.css";
 
 const digestOK = row => /^[a-f0-9]{64}$/i.test(row.sha256_hash ?? "");
@@ -108,7 +108,7 @@ export function ReviewDesk({user, logout}) {
   ];
   return <div className="rd">
     <aside>
-      <strong><Fingerprint/> FORENSIC CORE</strong>
+      <strong><img src="/forensichain.png" alt="" width="34" height="34" style={{verticalAlign:"middle",borderRadius:9}}/> ForensiChain</strong>
       <nav aria-label="Review navigation">
         <a href="#registry"><Files/>Evidence registry</a>
         <a href="#record" onClick={()=>setTab("screen")}><FileText/>Screening history</a>

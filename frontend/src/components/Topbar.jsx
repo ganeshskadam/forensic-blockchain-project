@@ -1,34 +1,11 @@
-import { Activity, Radio } from 'lucide-react';
-import { useAuth } from '../auth/AuthContext';
-
-export default function Topbar() {
-  const { user } = useAuth();
-
-  return (
-    <header className="topbar">
-      <div>
-        <div className="topbar-path">
-          FORENSIC CORE / SECURE TERMINAL
-        </div>
-
-        <div className="topbar-title">
-          INVESTIGATION CONTROL SYSTEM
-        </div>
-      </div>
-
-      <div className="system-status">
-        <span className="status-dot" />
-
-        <span>SIGNED IN</span>
-
-        <Activity size={15} />
-
-        <span className="role-tag">
-          {user?.role?.toUpperCase()}
-        </span>
-
-        <Radio size={15} />
-      </div>
-    </header>
-  );
+import {Menu} from "lucide-react";
+import {useAuth} from "../auth/AuthContext";
+import QuickFind from "./QuickFind";
+export default function Topbar({openMenu}){
+  const {user}=useAuth();
+  return <header className="topbar">
+    {openMenu&&<button className="close10" aria-label="Open navigation" onClick={openMenu}><Menu/></button>}
+    <QuickFind/>
+    <div className="signed10"><i/> {user?.role==="admin"?"Administrator":"Investigator"}</div>
+  </header>
 }

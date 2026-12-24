@@ -1,3 +1,8 @@
+import DocumentLab from "./DocumentLab";
+import VideoLab from "./VideoLab";
+import ImageLab from "./ImageLab";
+import EmailChange from "./EmailChange";
+import Wave from "./Wave";
 import {useRef,useState,useEffect} from "react";
 import {KeyRound,Eye} from "lucide-react";
 import api from "../api/axiosClient";
@@ -5,7 +10,7 @@ import {useAuth} from "../auth/AuthContext";
 
 export function PasswordButton(){
   const dialog=useRef(null);
-  const {logoutUser}=useAuth();
+  const {user,logoutUser}=useAuth();
   const [busy,setBusy]=useState(false),[note,setNote]=useState("");
   async function submit(event){
     event.preventDefault();
@@ -20,7 +25,7 @@ export function PasswordButton(){
     }catch(e){setNote(e.response?.data?.error||"Could not confirm the change. Check your connection.")}
     finally{setBusy(false)}
   }
-  return <><button className="key-btn" onClick={()=>{setNote("");dialog.current.showModal()}}><KeyRound size={16}/> Change password</button>
+  return <>{user&&user.role!=="admin"&&<EmailChange/>}<button className="key-btn" onClick={()=>{setNote("");dialog.current.showModal()}}><KeyRound size={16}/> Change password</button>
     <dialog ref={dialog} className="rc-dialog" aria-label="Change password" onCancel={e=>{if(busy)e.preventDefault()}} onClose={e=>e.target.querySelector("form").reset()}>
       <form onSubmit={submit}>
         <h2>Change password</h2><p>Use at least 12 characters. Saving signs you out on all devices.</p>
@@ -36,6 +41,7 @@ export function PasswordButton(){
 
 function Clip({file}){
   const player=useRef(null);
+  const [magnification,magnify]=useState(1);
   useEffect(()=>{
     const element=player.current;
     const bytes=Uint8Array.from(atob(file.content),c=>c.charCodeAt(0));
@@ -49,9 +55,11 @@ function Clip({file}){
     };
   },[file]);
   const Tag=file.mime==="video/mp4"?"video":"audio";
-  return <><Tag ref={player} controls playsInline controlsList="nodownload noremoteplayback"
+  return <>{Tag==="audio"&&<Wave file={file} player={player}/>}
+    <div style={Tag==="video"?{overflow:"auto",maxHeight:"60vh"}:undefined}><Tag ref={player} controls playsInline controlsList="nodownload noremoteplayback"
     disablePictureInPicture draggable={false} onContextMenu={e=>e.preventDefault()}
-    style={{width:"100%",maxHeight:"65vh"}}/>
+    style={{display:"block",width:magnification*100+"%",maxWidth:"none",maxHeight:magnification===1?"60vh":"none"}}/></div>
+    {Tag==="video"&&<VideoLab player={player} index={file.videoIndex} zoom={magnification} magnify={magnify}/>}
     <label>Playback speed <select defaultValue="1" onChange={e=>player.current.playbackRate=Number(e.target.value)}>
       {[0.5,1,1.5,2].map(rate=><option key={rate} value={rate}>{rate}×</option>)}
     </select></label></>;
@@ -62,6 +70,7 @@ export function Preview({id}){
   const {user}=useAuth();
   const canvas=useRef(null),request=useRef(null),panel=useRef(null),source=useRef(null);
   const [seconds,time]=useState(60),[zoom,scaleBy]=useState(1),[angle,rotate]=useState(0);
+  const pageInput=useRef(null);
   const [logs,history]=useState(null);
   async function loadHistory(){
     try{
@@ -71,7 +80,7 @@ export function Preview({id}){
   }
   function reset(){scaleBy(1);rotate(0)}
   useEffect(()=>{
-    if(!data?.image||!source.current)return;
+    if(!data?.pages||!source.current)return;
     const c=canvas.current,original=source.current;
     const swap=angle%180!==0;
     c.width=swap?original.height:original.width;
@@ -139,7 +148,7 @@ export function Preview({id}){
         target.height=Math.max(1,Math.round(bitmap.height*scale));
         target.getContext("2d").drawImage(bitmap,0,0,target.width,target.height);
         source.current=target;
-        setData({image:true,label:file.label,note:file.note,page:file.page,pages:file.pages});
+        setData({image:true,info:file.imageInfo,ela:file.ela,label:file.label,note:file.note,page:file.page,pages:file.pages});
       }finally{bitmap.close()}
     }catch(e){if(valid())setError(e.response?.data?.error||"Preview unavailable. Refresh and check access.")}
     finally{if(request.current===controller){request.current=null;setBusy(false)}}
@@ -161,9 +170,17 @@ export function Preview({id}){
       <small>{data.pages?"Watermarked PDF":data.note||"Text preview"}{data.truncated?" · First 8,000 characters":""}</small>
       {data.image&&<div className="v4bar">
         {data.pages&&<>
-          <button disabled={busy||data.page<=1} onClick={()=>show(data.page-1)}>Previous</button>
-          Page {data.page} of {data.pages}
-          <button disabled={busy||data.page>=data.pages} onClick={()=>show(data.page+1)}>Next</button>
+          <button type="button" disabled={busy||data.page===1} onClick={()=>show(1)}>First</button>
+          <button type="button" disabled={busy||data.page<=1} onClick={()=>show(data.page-1)}>Previous</button>
+          <label>Page <input ref={pageInput} key={data.page} type="number" min="1" max={data.pages} required defaultValue={data.page}
+            aria-label="PDF page number" style={{width:84}} disabled={busy}
+            onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();if(e.currentTarget.reportValidity())show(e.currentTarget.valueAsNumber)}}}/> of {data.pages}</label>
+          <button type="button" disabled={busy} onClick={()=>{
+            const input=pageInput.current;
+            if(input.reportValidity())show(input.valueAsNumber);
+          }}>Go</button>
+          <button type="button" disabled={busy||data.page>=data.pages} onClick={()=>show(data.page+1)}>Next</button>
+          <button type="button" disabled={busy||data.page===data.pages} onClick={()=>show(data.pages)}>Last</button>
         </>}
         <button aria-label="Zoom out" disabled={zoom<=0.5} onClick={()=>scaleBy(zoom-0.25)}>−</button>
         {zoom*100}%
@@ -171,9 +188,10 @@ export function Preview({id}){
         <button onClick={()=>rotate((angle+90)%360)}>Rotate 90°</button>
         <button onClick={reset}>Reset</button>
       </div>}
-      {data.clip?<Clip file={data}/>:!data.image&&<pre>{data.content}</pre>}
+      {data.clip?<Clip file={data}/>:!data.image&&<DocumentLab file={data}/>}
     </>}
-    <div className="v4frame" hidden={!data?.image}>
+    {data?.image&&!data.pages&&<ImageLab source={source.current} info={data.info} ela={data.ela} zoom={zoom} angle={angle}/>}
+    <div className="v4frame" hidden={!data?.pages}>
       <canvas ref={canvas} aria-label="Evidence preview" role="img" draggable={false}
         onContextMenu={e=>e.preventDefault()}
         style={{display:"block",width:zoom*100+"%",height:"auto",maxWidth:"none",userSelect:"none",WebkitUserDrag:"none"}}/>

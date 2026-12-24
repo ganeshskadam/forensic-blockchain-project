@@ -27,7 +27,7 @@ test("reviewer creation route only admits admins", () => {
     assert.equal(res.code,role === "admin" ? 200 : 403);
   }
 });
-test("reviewer creation restricts role and public signup stays investigator", async () => {
+test("reviewer creation restricts role and public signup cannot set a role", async () => {
   const body = {full_name:"Test", email:"test@example.invalid", password:"synthetic-test-only"};
   for (const role of ["legal_staff","forensic_analyst","admin"]) {
     const res = response();
@@ -37,7 +37,7 @@ test("reviewer creation restricts role and public signup stays investigator", as
   }
   const res = response();
   await auth.register({body:{...body,role:"legal_staff"}},res);
-  assert.equal(res.data.role,"investigator");
+  assert.equal(res.code,400);assert.equal(res.data.role,undefined);
 });
 test("review list uses authenticated assignment and excludes private fields",async () => {
   const res = response();
@@ -71,7 +71,7 @@ test("POST users is admin-only and permits exactly the four supported roles", as
   }
   const signup = response();
   await auth.register({body:{...body,role:"admin"}},signup);
-  assert.equal(signup.data.role,"investigator");
+  assert.equal(signup.code,400);assert.equal(signup.data.role,undefined);
 });
 
 test("admin creation needs the acting admin password and private answer", async () => {
