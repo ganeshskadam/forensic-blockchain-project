@@ -6,6 +6,7 @@ EXPECTED_TYPES = {
     ".jpg": {"JPEG"},
     ".jpeg": {"JPEG"},
     ".png": {"PNG"},
+    ".webp": {"WEBP"},
     ".heic": {"HEIC", "HEIF"},
     ".heif": {"HEIC", "HEIF"},
     ".pdf": {"PDF"},
@@ -18,7 +19,8 @@ EXPECTED_TYPES = {
     ".m4a": {"M4A"},
     ".aac": {"AAC"},
     ".flac": {"FLAC"},
-    ".ogg": {"OGG"},
+    ".ogg": {"OGG", "OPUS"},
+    ".opus": {"OGG", "OPUS"},
 
     # Office document formats
     ".docx": {"DOCX"},

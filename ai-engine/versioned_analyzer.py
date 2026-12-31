@@ -143,7 +143,7 @@ def run_versioned_analysis(
     analysis_trigger="maintenance",
     requested_by=None,
     *,
-    dry_run=True, chain_hash=None
+    dry_run=True, chain_hash=None, batch=False
 ):
 
     if analysis_trigger not in SUPPORTED_ANALYSIS_TRIGGERS:
@@ -217,6 +217,21 @@ def run_versioned_analysis(
             extract_report(result)
         )
 
+        # Apply only to the verified temporary copy. Preserve the established
+        # structural/metadata risk calculation and legacy audit contract.
+        from fc_rules import screen
+        rules = screen(prepared["snapshot_path"], result["analysis"], forensic_details)
+        if rules is not None:
+            forensic_details["expert_rules"] = rules
+            assessment["synthetic_screening"] = {
+                "result": rules["origin"],
+                "method": "DECLARED_METADATA_ONLY",
+                "confidence_available": False,
+                "indicators": [item["description"] for item in rules["findings"]
+                               if item["code"].startswith(("TOOL_", "GENERATION_", "SOURCE_DECLARATION"))],
+                "limitations": ["Metadata can be missing, copied or fabricated. Origin remains unverified."]
+            }
+
         verify_prepared_evidence(prepared)
 
         details = build_analysis_details(
@@ -239,7 +254,7 @@ def run_versioned_analysis(
 
             response["saved"] = save_versioned_analysis(
                 prepared, assessment, forensic_details,
-                analysis_trigger, requested_by
+                analysis_trigger, requested_by, **({"batch": True} if batch else {})
             )
 
         return response

@@ -12,3 +12,5 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>,
 );
 import "./rc10.css";
+import "./rc12.css";
+import "./rc13.css";

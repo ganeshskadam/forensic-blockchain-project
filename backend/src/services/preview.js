@@ -74,6 +74,8 @@ async function preview(req,res){
     if(payload?.missing)return res.status(503).json({error:"Preview dependency missing. Check Pillow, pillow-heif, FFmpeg and Poppler."});
     if(!payload)return res.status(415).json({error:"Preview conversion failed for this supported format. Original withheld."});
     if(payload.mime==="text/plain")payload.format=ext;
+    if(["audio/mpeg","video/mp4"].includes(payload.mime))payload.verifiedHash=item.sha256_hash;
+    if(payload.imageInfo)payload.imageInfo.verifiedHash=item.sha256_hash;
     payload.label=label;
     payload.previewVersion=3;
     const logged=await db.query("INSERT INTO access_logs(evidence_id,accessed_by,action,ip_address) SELECT e.evidence_id,u.user_id,'preview',$7 "+scope+

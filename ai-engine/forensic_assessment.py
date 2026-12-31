@@ -124,46 +124,8 @@ def assess_image(forensic_analysis):
         risk_level = "LOW"
 
     # --------------------------------------------------
-    # Synthetic image screening
-    # --------------------------------------------------
-
-    synthetic_screening = (
-        forensic_analysis.get(
-            "synthetic_screening",
-            {}
-        )
-    )
-
-    synthetic_result = synthetic_screening.get(
-        "result",
-        "NOT_AVAILABLE"
-    )
-
-    synthetic_confidence = synthetic_screening.get(
-        "confidence",
-        0
-    )
-
-    synthetic_score = synthetic_screening.get(
-        "score",
-        0
-    )
-
-    # --------------------------------------------------
-    # Overall forensic screening result
-    # --------------------------------------------------
-
-    if synthetic_result == "POSSIBLE_SYNTHETIC_INDICATORS":
-        overall_result = "POSSIBLE_AI_GENERATED"
-
-    elif result in [
-        "SUSPICIOUS",
-        "REVIEW_REQUIRED"
-    ]:
-        overall_result = result
-
-    else:
-        overall_result = "NO_OBVIOUS_ISSUES_DETECTED"
+    # Origin is assessed separately from structural risk.
+    overall_result = result if risk_score >= 30 else "NO_OBVIOUS_ISSUES_DETECTED"
 
     return {
         "result": result,
@@ -177,24 +139,13 @@ def assess_image(forensic_analysis):
         "reasons": reasons,
 
         "synthetic_screening": {
-            "result": synthetic_result,
-            "confidence": 0,
-            "confidence_available": False,
-            "score": synthetic_score,
-            "indicators": synthetic_screening.get(
-                "indicators",
-                []
-            ),
-            "limitations": synthetic_screening.get(
-                "limitations",
-                []
-            )
+            "result": "UNDETERMINED",
+            "confidence_available": False
         },
-
         "limitations": [
             "This is a preliminary forensic screening.",
             "The result does not prove authenticity or manipulation.",
-            "Synthetic-image screening is heuristic-based.",
+            "Generation metadata is editable and can be removed.",
             "Additional forensic examination may be required."
         ]
     }

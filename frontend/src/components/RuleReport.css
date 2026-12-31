@@ -1,0 +1,27 @@
+.fcRulePanel{margin:16px 0;padding:18px;border-radius:16px;color:#dae6f5;background:#0c1a2a;border:1px solid #28445b;font-size:14px;line-height:1.55;overflow-wrap:anywhere;min-width:0}
+.fcRulePanel .fcRuleHeader{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.fcRulePanel .fcRuleHeader b{color:#82efd4;font-size:17px}
+.fcRulePanel .fcRuleHeader span,.fcRulePanel small{font-size:12px;color:#b5c8dc}
+span.fcRuleBadge{display:inline-block;white-space:normal;background:#16344d;color:#bbe5ff;padding:6px 10px;margin:6px 0;border-radius:8px;font-size:13px;line-height:1.35;font-weight:600;letter-spacing:normal}
+span.fcRuleBadge.REVIEW_REQUIRED{color:#ffd394;background:#422f1d}
+span.fcRuleBadge.INCONCLUSIVE{color:#dad6ff;background:#322f4a}
+.fcRulePanel .fcFinding{padding:10px 14px;border-left:3px solid #70d4c2;margin:9px 0;background:#12283a}
+.fcRulePanel .fcFinding.fcReview{border-color:#f3ab5b}
+.fcRulePanel .fcReview b{color:#ffd394}
+.fcRulePanel details{padding:10px 0;border-top:1px solid #314159}
+.fcRulePanel summary{font-weight:600;cursor:pointer}
+.fcRulePanel dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:8px;margin:10px 0 0}
+.fcRulePanel dl div{padding:12px;border-radius:9px;background:#14273b}
+.fcRulePanel dt{font-size:12px;color:#b7cde0}
+.fcRulePanel dd{font-size:16px;font-weight:600;margin:3px 0;color:#dbf8f0;font-variant-numeric:tabular-nums}
+.fcRulePanel ul{padding-left:18px}
+.fcRulePanel li{margin:6px 0}
+
+.fcVerdict{display:flex;align-items:flex-start;flex-direction:column;gap:5px;margin:7px 0;white-space:normal;overflow-wrap:anywhere}
+.fcVerdict .fcVerdictTag{padding:6px 10px;border-radius:6px;background:#1d3447;color:#c8e3ff;font:600 14px/1.45 system-ui;text-transform:none;letter-spacing:normal}
+.fcVerdict .fcVerdictTag.ai{background:#492e12;color:#ffca7b}
+.fcVerdict .fcVerdictTag.review{background:#471f2b;color:#ffafb8}
+.fcVerdict .fcVerdictTag.clear{background:#123a33;color:#85ebc7}
+.fcVerdict .fcVerdictTag.partial{background:#303044;color:#ddd8f2}
+.fcVerdict small,.fcRulePanel .fcVerdict small{color:#ffca7b;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.fcVerdict .fcVersion{font-size:12px;line-height:1.5;color:#b7cdde;letter-spacing:normal;text-transform:none}

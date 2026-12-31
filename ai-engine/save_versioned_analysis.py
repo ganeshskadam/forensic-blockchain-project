@@ -117,7 +117,7 @@ def save_versioned_analysis(
     assessment,
     forensic_details,
     analysis_trigger,
-    requested_by=None
+    requested_by=None, *, batch=False
 ):
 
     if analysis_trigger not in SUPPORTED_ANALYSIS_TRIGGERS:
@@ -159,6 +159,14 @@ def save_versioned_analysis(
 
         with connection.cursor() as cursor:
 
+            if batch:
+                details["screening_mode"] = "admin_batch"
+                if ENGINE_VERSION != "2.11.0" or analysis_trigger != "manual_reanalysis":
+                    raise ValueError("Review batch target before upgrading.")
+                cursor.execute("""SELECT user_id FROM users WHERE user_id=%s
+                    AND role='admin' AND disabled_at IS NULL FOR SHARE""", (requested_by,))
+                if not cursor.fetchone():
+                    raise ScreeningAccessError("Active administrator required.")
             cursor.execute("""
                 SELECT
                     sha256_hash,
@@ -166,8 +174,7 @@ def save_versioned_analysis(
                     file_size_bytes
                 FROM evidence
                 WHERE evidence_id = %s
-                FOR SHARE
-            """, (evidence_id,))
+            """ + (" FOR UPDATE" if batch else " FOR SHARE"), (evidence_id,))
 
             row = cursor.fetchone()
 
@@ -190,6 +197,23 @@ def save_versioned_analysis(
                 check_requester(cursor, evidence_id, requested_by, analysis_trigger)
 
             verify_prepared_evidence(prepared)
+            if batch:
+                cursor.execute("""SELECT analysis_id, engine_version, analyzed_sha256
+                    FROM ai_analysis WHERE evidence_id=%s ORDER BY analysis_id DESC LIMIT 1""",
+                    (evidence_id,))
+                previous = cursor.fetchone()
+                if previous:
+                    aid, version, digest = previous
+                    if digest is not None and digest != analyzed_sha256:
+                        raise EvidenceIntegrityError("Previous analysis hash differs.")
+                    if version == ENGINE_VERSION and digest == analyzed_sha256:
+                        connection.rollback()
+                        return {"skipped": True, "analysis_id": aid, "engine_version": version}
+                    if version is not None:
+                        parts = version.split(".")
+                        if (len(parts) != 3 or not all(p.isdecimal() for p in parts)
+                                or tuple(map(int, parts)) >= tuple(map(int, ENGINE_VERSION.split(".")))):
+                            raise ValueError("Protected analysis version.")
 
             cursor.execute("""
                 INSERT INTO ai_analysis (

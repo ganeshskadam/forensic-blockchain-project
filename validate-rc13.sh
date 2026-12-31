@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "${1:-$HOME/forensic-restored-c9860e2330}"
+unset JWT_EXPIRES_IN DB_NAME DB_USER DB_PASSWORD DB_HOST DB_PORT PORT CONTRACT_ADDRESS PRIVATE_KEY BLOCKCHAIN_RPC_URL JWT_SECRET INIT_REPLICA
+export NODE_ENV=development
+[[ -x forensic-ai/bin/python3 && -f backend/.env && -f runtime/state/database ]] || { echo 'Expected an installed demo directory.'; exit 1; }
+echo '===== RC13 validation · disk space ====='
+df -h .
+./forensic-ai/bin/python3 - <<'PY'
+from pathlib import Path
+from dotenv import dotenv_values
+import socket
+cfg=dotenv_values("backend/.env")
+db=cfg.get("DB_NAME","")
+if not db.startswith("forensic_demo_") or db!=Path("runtime/state/database").read_text():
+    raise SystemExit("Database does not match local demo state")
+for port in (18545,15000,15173):
+    with socket.socket() as s:
+        s.settimeout(2)
+        if s.connect_ex(("127.0.0.1",port)):
+            raise SystemExit("Keep ./run-demo.sh running in the first terminal. Wait until all three services are ready.")
+PY
+echo '===== RC13 source comparison ====='
+drift=0
+sha256sum --quiet -c - <<'CHECKSUMS' || drift=1
+c521a5ded02eba6faf3f793d7b90b8d4e9541b1b072dc7831483792a5ad58c73  ai-engine/advanced_forensics.py
+d5d9fd8c49d5746d78cb346d4199b86fc03ed348dd56edeb1906efca75aa3cff  ai-engine/analyze_and_save.py
+a1cba5f23ef267f2d0f7618dd2792568f070ba6911d2583389e6ff9ab6ec2d41  ai-engine/audio_forensics.py
+06e321b686c0188dbdb285d5ac85c5259548fae36ac6914192afd891a7fee3d9  ai-engine/database.py
+bfc5814dd0846451dce8e0212d76018c01f6e91c1fb7cb52e52ebd96315f8685  ai-engine/document_forensics.py
+b29959b81a4c9d4783cadec64644cf15cf7db732c60451567a7d48f4c7f0fe87  ai-engine/engine_version.py
+7ec08e72ecb44d763984f58725a01d206fe3007ab244b26ca1db57b5280bc810  ai-engine/evidence_integrity.py
+f27b7446cac2ebccef4231402a7fe28d4fb865d7f89f2b4a3667f1930d0c6a52  ai-engine/fc_rules/__init__.py
+6cb615b56305e32754516ec8ecfc2c77341c557b8d057f322f92d10bba813bef  ai-engine/fc_rules/audio_scan.py
+f3fbe283753000a1de5909c0e5adb6536523598d0abd7a8d36c1072b0d194414  ai-engine/fc_rules/edits.py
+3557f80544c0016512174a3d447dbdce3028d20f038697dbc871e2aea746fbcc  ai-engine/fc_rules/geometry.py
+4ae8d7fa4aee8700d5df3c3fd9086d68e11d93f01848e07425018abbff8db94e  ai-engine/fc_rules/local_image.py
+3a008feb6bf0d1acb5a35823cc64509a05b6051edf1388768d44e53dce838350  ai-engine/fc_rules/media.py
+82f494e46970b4f23eaf7d0c1a514f569d067105d992e44ed6941fe3d7923d0d  ai-engine/fc_rules/picture.py
+8117b7c302d7ae1bfa54eb0fadce91151d57ef0c196dfb83277de9bb99cae917  ai-engine/fc_rules/png_claims.py
+e7a6e2f12598ed3b1312af7eb8848c80479eaf4093abdaa7c6cea81b64075e03  ai-engine/fc_rules/records.py
+da57ad47f6812ef67fc313f2973cbb87a6ab3bf3d15777dc2306a45778bea612  ai-engine/fc_rules/video_scan.py
+5a389d8ab852975fecd86bc7446477a6d2cec7973c2ab8e5b729d7376a1b6c12  ai-engine/forensic_analyzer.py
+253d01470213e56a7e5e3714abc5dbcff0a05a604e86ecffdfa97d18a4719afb  ai-engine/forensic_assessment.py
+6211d69247dad05adf2474094add803b6ff7a680454ca614b7346b4f1b9ba8f3  ai-engine/image_forensics.py
+9db05d247558e8703c53926f6b2c57d10e2ced16e1da48d70b6624bb58892786  ai-engine/metadata_assessment.py
+ea658c4270740e7edab12c9aec76e6470176ad0a48ee5b909c5d5eb2f26b7b69  ai-engine/metadata_forensics.py
+409b3fbbfb25b83e8e1e17833e71672de9348eddaa68261b2b7a62fcfa7e2280  ai-engine/office_forensics.py
+c22435b93f2752b6ebb98e4842ee3f93b99dcde47d56419258f3bb4cab3da1e7  ai-engine/preview_media.py
+19afd2dbf96a744765f21ab9b8f693451361c41ee1225791484754efcb8b9e5e  ai-engine/run_verified.py
+0a29878fb49224b2ebac3dc76268f075152e56a1d397cb6ce9ae4e971aab4a12  ai-engine/save_analysis.py
+b887be1ca5d82be846dd9c9a0fd5b9197394583c86fece5662e93a574802d8df  ai-engine/save_versioned_analysis.py
+28ec46de57d3c36041d859067aa55e4ebc55aa98b74a06c3fb9fc4bca72379c5  ai-engine/secure_evidence.py
+5d296b46bd7ae67c84cc91b18cc1023e7b921e15c4fdfc9e2c1937329dc2d8ca  ai-engine/snapshot_metadata.py
+1edba2352e2c996dc9be8c3e0b4bb82273e1c5272bb3a52b8899eab58f135adb  ai-engine/versioned_analyzer.py
+13ba54e09a98548c53e8c545af0630405f3ca7e0fff69f5415ad912f9e379d64  backend/scripts/masterForensicAudit.js
+732d2d4c25e671ea53cbe78856bd7cf69e54477d5f20a7c67d5780d8c3913e26  backend/src/routes/evidenceRoutes.js
+19b34c5da3edf11adc7d8f2cc1e8c60bb1478bb53321d5285bfa9d048e91b3c7  backend/src/services/analysisHistory.js
+3e3b9c671ab7104f17294e35f4776c0709fdc85dbfb6d6127f77a639208f0639  backend/src/services/batch121.js
+c9851974391a556560ca337a613ad8f48a361cde74d7a3ae39eb8e71d7b42613  backend/src/services/forensicAIService.js
+695a201e5c45265471cbe8d4305291c2f1c8517066264711056cebb96c68522c  backend/src/services/preview.js
+696a66984b6640d3301ced97cad776185624c6b3acb4bbfbdd62b2690c04073f  frontend/src/App.css
+237a986c87b34ae6054688c4be42f270220cd938ae40d1214d58a9ba2b5f14d8  frontend/src/App.jsx
+d4921aa025f4cce846b1ba421ff845dbcb593f8895fbdcd9003a8d8dd773b539  frontend/src/api/assignments.js
+21cf391cd31818dca89515d9e9fb85319a53a7a5fa4739c7b5ff962ddd76f86e  frontend/src/api/auth.js
+2b4c225485509a90f30b342be8ba5db6c18831224c67165e9a0f6f537b04eb29  frontend/src/api/axiosClient.js
+0a1e946eb593a33d772df4e1ccd867891521c70c2af66f828eeaa5866bf58f14  frontend/src/api/cases.js
+2e4c0d9bdb2e92d9c7685cf6247a184f71df06203b717764b11778817c75bf36  frontend/src/api/custody.js
+b7ca669b4064ad57250db0516b121a561e88aa510ca8ea8f0f27ded2ccd79f44  frontend/src/api/evidence.js
+70fdfa337013fa47c93c81355f7dc5609ffeb041cbcb45f47090585b8ce6344e  frontend/src/api/investigation.js
+88554d62890a8bce96e0bba99984dcad4accdf1ab2b72376de6f3d18c0eade4c  frontend/src/api/users.js
+13cb4f479746ff81daf167d9fe5846858404b0565d0b9b4df91a287b2b334566  frontend/src/auth/AuthContext.jsx
+a4b9ee5d6dc17399ce4deb315054acadf52df9f4e28e85ae855572605c5986e2  frontend/src/auth/ProtectedRoute.jsx
+fe78331b2f4bec5fee505900d6dc6e7128a898d78f9d794ea7e735e3185bdb56  frontend/src/components/AccountTools.jsx
+1a760e278d9fbea74498088eec9523102bab649ddaf1664413cbb6ef31739d0c  frontend/src/components/AdminSecurity.jsx
+0d2140ae732eae4668904247d778dccf6af3c575cd4df1900b2a284c90f980ae  frontend/src/components/AdvancedMetadata.jsx
+0c86568792dc663b616ade753c58ed567038437c5545e51accda796105ab88c5  frontend/src/components/AnalysisHistory.jsx
+5aa2dd377dd8cb56f166ac0600713248f37c643f82e05b103358d0c4be86f8b5  frontend/src/components/AudioForensics.jsx
+8c262a964800a9a593c5f2102b1710e3d06432a1a0c81652913197381bfdc4c2  frontend/src/components/Authenticator.css
+607027831ff9d9c8102b26440a0a5b67f8fb5b961e7462e47eb046e9d023430d  frontend/src/components/Authenticator.jsx
+ad3b7b8990dbaf9da15b4cc8b5a4953682b834c75d33b071c03de1ae5e5d606b  frontend/src/components/Batch121.jsx
+29a9677119dc1cd42ff1f54275b8ec10268cf2bd3f448e2af3bceef726ad8500  frontend/src/components/CaseActivity.jsx
+0e8bea05f9fc80dc5b74ce7d40365ca298f4dde922f128ef64c9467f2832ad6c  frontend/src/components/Directory.css
+9b8332eb4d2ebb63896064c4679b41b87055a1722c59637e664bbded1cb0db83  frontend/src/components/Directory.jsx
+885d56a274495a116f76873f5673861eff849c86ce70d27d1b7eb3e93c512301  frontend/src/components/DocumentForensics.jsx
+824c66f0df6fda8c53f8aa4f40179359709896db9af1d4eb6e4f5b83c3f2aa3d  frontend/src/components/DocumentLab.css
+69af44116501bf358eed602b3952a02e063f64d9f75d758edb9697c6f706dd09  frontend/src/components/DocumentLab.jsx
+0f3a367f86dc7c82608f01d5d58ffdc72daff2c538e88afa4c2c6591b049e28b  frontend/src/components/EmailChange.jsx
+cba5ed149e5502d054efd188d8b4982deef7d5e75b8d663395fdf2d240c95963  frontend/src/components/EmployeeRegistry.css
+fe7ad2ca5f496efa31f0cebddd858695a4c095652284269e7c8d5955db31facb  frontend/src/components/EmployeeRegistry.jsx
+3521d0c0c0e9b0102b1aceb4eb4e935143abba10c1395bfb318bdd99ef3c4cbb  frontend/src/components/EvidenceName.jsx
+42d700a28e4a270a0a6d8eb6238f0f9aea90f6f337596b3c17637840fd537633  frontend/src/components/ForensicDetails.jsx
+dffaecf30b4b89c01bb0eb879cd39ece78f112048809f1c7597ccadb00f50b68  frontend/src/components/ImageLab.css
+dc70e74aa0f56604cd2f7ee70fd3c083d8486ed11d1a0e647b3eee6042130b73  frontend/src/components/ImageLab.jsx
+6ed649bd1bb701e23737dd16f01d213b6948c3642607a2ff12dfb33df4e391fd  frontend/src/components/Inspect13.jsx
+93007f9e9c209552e0f70ae6eebcadefa511047b8a1dfdcc7003817574de60e8  frontend/src/components/Layout.jsx
+77c415e6ba5d451c21b1c094854aa0e099bad909663bf6bf00a2674bbe726dc8  frontend/src/components/LegacyReviews.jsx
+6ae67d85c7a5c25878a585b0ee5a077c1516ada52c709ce6bc559a76bab72157  frontend/src/components/OfficeForensics.jsx
+6a242275d2759cf36c0cc81d5e9b5d23b1dd730770ceabb289f0181cd6c115b6  frontend/src/components/PersonalPDF.jsx
+adb980a7c58daf58a17330b496336dc131f3ade217a2b6a345cc274e5cfbf686  frontend/src/components/Picker12.jsx
+0e09c832a30ebfd232767a2f0d9649e23701729d999efd6fc25187f06b8033b3  frontend/src/components/QuickFind.jsx
+c4d429a790523be194231510eac11a93912b0c6c4ffdaef04c3e0ffa389a2ef9  frontend/src/components/RecoveryExport.jsx
+59578bfd525cff6bfa021d74b522146aed21931f18c43dee0d68fe22f6ac23e6  frontend/src/components/RecoveryHistory.jsx
+742efd7ba024002bf060445d9ef8b4b493467cf9b1e85b25b6f9dbca01209777  frontend/src/components/ReportSection.jsx
+eb8482a4a1fe354520b5e1f8187b2a7587385d4e02d53429f031304e70259ebf  frontend/src/components/ReportSummary.jsx
+b65027417621e80907953ce73e0af14c2705d8e92a9ac8e0ab8a34dca41441c9  frontend/src/components/ReviewDesk.css
+b14a6992bbea4e14ca20cf839791430748ebd1d541995f4fe11c34ce441b7bc1  frontend/src/components/ReviewDesk.jsx
+cb83e1d65975159f39683a949d736dd584f154c46dea5e89ed3dafb3af2a0159  frontend/src/components/ReviewSummary.jsx
+5d587bb9be44a43f1a63386f3ec97e73d8445a1cc8d4629ad0330ee71a71455b  frontend/src/components/RuleReport.css
+f7eff705d44361bade3045fd3f405e9d555c7dd98b263269586ca41166270102  frontend/src/components/RuleReport.jsx
+2d02217fa70990d9c1a0d08a9ab61f693391f7177e2af520d38279f08dc83080  frontend/src/components/SecurityOverview.css
+056331abb9c5cb12d6d351f1ce1f5d6ca86f8f4c51a8a704fdfd383202b8c201  frontend/src/components/SecurityOverview.jsx
+d03958fe0b722f2e23fde01f21180dc70b9797c6a5f6487d743fa909b8e45a79  frontend/src/components/Sidebar.jsx
+c8a6d462adbdd51465f8cecbd44fa8fa02568146bc45ae6c4bcdf7369511edcc  frontend/src/components/Spectrum.jsx
+153ec557409f86c2cae13d153b09f97983d83515fe8a4565b2c575a59f784e1d  frontend/src/components/Topbar.jsx
+f802ab9802f7ecb8e0981b91a86e080bd8614ca5f05cdf01a9f039335b0c78c1  frontend/src/components/VideoLab.css
+b6c9e7fcca46d4c85c5e60c90c90c2fd81e18f796c4f8be3d941bd421791c804  frontend/src/components/VideoLab.jsx
+5bae8ef21b58b8f91e8fb3eff32647eced34300d9fc5c8d436f083857a990ab9  frontend/src/components/Wave.css
+046ab4d77e96560c6483e55fcb1fd8eca59040e38c61ff03e2ed64bc6d72bdf4  frontend/src/components/Wave.jsx
+3604c4f88de1db9868344976ca51d1e490fc3787778a7c0f09e6b71d4cf3ea2d  frontend/src/components/Workspace.jsx
+d0d9bf8df2962c3297c40bdfe9f4924691e380f1d7e211b0b5b946c4e259cd2a  frontend/src/components/auditEvents.mjs
+90d5fd441091e286f1d0b109e032bdb1f5bb60e641071c016d64d8f71287daa9  frontend/src/components/auditOverview.mjs
+04074590fc810821fd104077d2196753067ed65af6264afe3210904e87f32193  frontend/src/components/batch121.css
+4f4dbd37380f41a99c24fd7cf0ce44e096538be16d6b9f934bf4158d801be614  frontend/src/components/conclusion.mjs
+94555701e22460dc5db6e1e0b0502c1b60be27650f1c7ac2c873af7e71544a13  frontend/src/components/directory.mjs
+91956618a9b0433c4c5fed439d2b9fe0e53868de7dbd950b1c52c723aaabb523  frontend/src/components/documents.mjs
+669be9f4cf511dd7834cddc27abf74de23052a229ab6e305df202627ef6c551b  frontend/src/components/filename.mjs
+7e82fb643d25a5c967182c5faa5415b983f0877a8775450b294e2a9a788fbfb9  frontend/src/components/imageLab.mjs
+a535fabbac0dbb6de51681e82e353d8802f2304d924ebb9c9665d22fbd4df893  frontend/src/components/inspect13.mjs
+806ef3e0c8d5fc5a97b982434cfa31a8015c09e6cd0a76761af1dfd8f514e483  frontend/src/components/queue121.mjs
+f75604ad7ef2d4537fe92ee42870eeff1512553f3afd7f6e932a7974b68d6e2a  frontend/src/components/quickMatches.mjs
+f3d061d73d9e34ee5fa2bcba904824f1084aab9c378464dc4b2d14baaefe1f18  frontend/src/components/regions.mjs
+b614aa01a09dd53f4c7a3262668c6f62364210b77cdac88013017c0a22092210  frontend/src/components/registry.mjs
+baebebdae2ff0587c329cbba8daa6639a9aabd5aa11f82903480e4fd6072975f  frontend/src/components/screening.mjs
+014c2cbf203df8940ee9ca620742bad5697cf88683d36888e1c98753f6640e8d  frontend/src/components/spectrum.mjs
+ee5318638d171f03ba98bb8b9bd22c2683f960f12587d0607adc81edd8b12d51  frontend/src/components/videoMarkers.mjs
+8f5cfe93587d46e28eb7231a891e829d4b13b35037d0eef01893e15dae688fb8  frontend/src/components/wave.mjs
+c1b5e3aa90a1cc7bff3b2cb20f5380155d3cc35e14204f4710126d7122e0398c  frontend/src/components/workspace12.mjs
+f4299e68a485aa7296da1765ee16b72b5f7b7e2d50b702469671f45d9f519b4c  frontend/src/index.css
+8b51feae22a6dd087f17319eb1a10b83edaa8fd331b4dbb7aaf55d21a8c663d8  frontend/src/main.jsx
+b54389e8b2bea7bb1537eaa4693cfa5a9d74efe5185536c74015b04061824abb  frontend/src/pages/Access.css
+ece373c24e2f79bf479b69a368a19520775b0e624f864f88f89e2734673652a7  frontend/src/pages/Access.jsx
+2fe7751b9a26e77c5b102ef84f6d99978eb5c911bf2219929436730e625b4e46  frontend/src/pages/CaseDetails.jsx
+539f3ac9a476b0a1c301bebd80ddcfe7d855d794280624d53a1641f5f20f7326  frontend/src/pages/Cases.jsx
+b0843d9715f23549f4dc80d25417bfb7b304d044946a9393f8c1672b06e1daa7  frontend/src/pages/Dashboard.jsx
+f61806ed195f53024a85b1843e807d40979b2c2a3fbf9758ad8e9f396ff1bcf3  frontend/src/pages/Login.jsx
+ee86c950569dcb52c1ca3f226c9a287352174dd775021c2d760fb9d55e21c7f2  frontend/src/pages/MasterAudit.jsx
+5a2a597a2751283250e0187cac53f9f34f0f6407b344786738ed4e12ad9cef5c  frontend/src/rc10.css
+95289e5c29611017c6630cc64a38c574dbb94182619148c86bed89fa0b85f913  frontend/src/rc12.css
+ea0c64d0e5469e132b30dbfc83c1bf5e2933ed2c13c962a36069f03c87416c63  frontend/src/rc13.css
+791df7ddfdf4a16b2cf09279c364528d33400cebb0009f8f718ff09c0ba596ef  frontend/src/utils/custodyRequest.js
+a5f5451dcabded9e9306a3626e334ae931307555616b87748998d249330e3817  runtime/admin_answer.py
+625986e03fc437a963baa52ef56603a2fb075176da896c11ad4e499d800f0bd7  runtime/benchmark_geometry11.py
+3dccc9921533637796c38782fcf6ebd06ca0f4a11c33bd7766e888f18739121d  runtime/benchmark_rc1111.py
+291becc523ef4d385601913a2e8c9155de2b8bfe43eaf14b54a3e19ef493cb05  runtime/check_enrollment.cjs
+026dcb70797336ee3faf69ca293498faedd5d36a1dde6a7952be6c417386f0e2  runtime/check_png11.py
+07cf6274b27c9bb4208396ac771ec5b3a68f0ac7d74ef88e2c0bd12079e61d22  runtime/check_rc11_formats.py
+902bed5bc843637b49464c5da1bc458b3e2bc7fbbc7d88d700a28f230c1d8690  runtime/check_security_overview.cjs
+abda39b544da82ed84487f0910f285ea06f89d0c5fb24dab635e8b37a2f17016  runtime/checkpoint.cjs
+2b45feb31e199a3177a00c524b6f5014f8daf51ae531b5ca52ee4c42e7fe7447  runtime/clone.py
+83f65c251d4ce2d090f39c33871098c8e420e1cb2a619305f68f47bef0fd367c  runtime/evaluate_rc11.py
+3aed4eac19873fc0911a8de8867aa9ba9241a92b2013f1c9dbf1bc4eb3096914  runtime/gmail.py
+c8294518100503ff6e74211fdc9050193c721ddde815a667cd070c8c6e2d2352  runtime/inventory.py
+b114024813572f8cf25b8389fbf2febf046c0f079500b84bbfdabcbe0685ee8b  runtime/key.cjs
+74dfdbb0e22782c643516ffe6be0a163e524b8f867f1c689f7de004ab8e55b39  runtime/ledger.cjs
+6b92151f4a1fbf15b41d89cc3bb8c77cbb3417a5fc34591e09e548112f78221b  runtime/offline.py
+91b0630144559b758bcdecdd1516461901f3285d6e3180386f91e96e725aa08d  runtime/provenance.cjs
+bdb84eebd7d5f3acff1099984333ec8fc2c0951d79fc731dd14cd9912f574fd8  runtime/recovery9.py
+9e1769f682be89431072a74a5e9393653fc265a39c23e89a1751c2335fa94a80  runtime/setup_authenticator.cjs
+4166040faf492c454404b94289fa6abc60d3730c0788ee911cf8380abbd556df  runtime/test-ledger.cjs
+c6f626b18a24514e44b2a23d54d41dc3ee7965e659989af774a7cce81bce4fe9  runtime/test_access.cjs
+9826b79e71dfa17abb629e5d60a816df0fa38f4ee931dc1490bda3bf3fa33ec1  runtime/test_admin_offline.cjs
+2d40ceb47881ae7572af84ccb3248f77556a619ffde6d99e4a62e6e1b9fd9586  runtime/test_approval.cjs
+f1aa6e2f378a6c41290ea8cf8f0e7b7050b7d0186cfbf6a33035ea289abb1735  runtime/test_audio117.py
+7577bedc225061df3f8affc205cc4ddd75b517813f65c7d7883c6eff27d011bf  runtime/test_batch121.cjs
+8e7fac15814032aa2975097259162a10e0c2450f4466f465e6697880a9897535  runtime/test_change_wave.cjs
+40ee9a3275c6f812bf175b6e00fb1a02d8c1d71f90b046a7b6e207568bb3d31d  runtime/test_directory.cjs
+e42f839d7f622e0411864263c5f14837ccf888a662eb77cf1bdd23e143b7a6ed  runtime/test_display.cjs
+2438b6f73ab920111958202055176599c49e321dddd67676a1d6ee241b4b0125  runtime/test_documents.cjs
+bb5215bc1a94d6e02b59060264b0d03669c2962c6e39f74ee14e11ac2e1a5849  runtime/test_edits11.py
+77eb8394e22a01a85185c9acffae9c4a4e8fd85ca94dd65f339c8be94f7087f8  runtime/test_enrollment.cjs
+12931cb611ebf9015f95d8637c897fad59a390fb896aa5473d3b3bb67d9b196c  runtime/test_evaluation1115.py
+03df8f14f34fd2b101b56e24c183fae271ca78e5492ba602c762e9f97696effd  runtime/test_factor.cjs
+e1410b5b733194911fd123f8fc852505f803fc9648dbbbab0b93b79f668d108d  runtime/test_formats.cjs
+404988a4fcd7dfe11bec322378246367c53fde0ff9daf26d83702e6663c5cef8  runtime/test_gain1112.py
+cfa5bfdb073db538338e2e9464cd9b78827fc6da3b88ad6639f74578b6a0f4b6  runtime/test_geometry11.py
+9d1704829916b825db5a9b430ed7a82bdaa64b97f50a4a755e917f317b94284f  runtime/test_history119.py
+cd428c7a1d6ab90991a0602fbb391a4e33f5e15d3a56425b37304a800c13ef92  runtime/test_image1114.py
+2b75b10807248248237b36fc07cbf86a461eb57a81bef1e0ee3f565f395ead2a  runtime/test_image_lab.cjs
+41f06e277f031055354e45c5b02529fa06421bde565ebe04db4be1fc9429b636  runtime/test_image_preview.py
+f651308de77efc8e3438540e79be2687c6a4f598d07da7e40082be32eba93bd4  runtime/test_inspect13.cjs
+57f03e0e223860ac709e14b5b5847c26a4675c38817b2f94fec1334b6c060949  runtime/test_mail_template.py
+68b7aa6c2db9d576254b0242b272acfe31d1895a1e1336ca55cb663a0c2c0cab  runtime/test_overlay1115.py
+d7a7b3602edadc663cdc5732ef096104e85fbe3d1755a4dca0d073a9a1a14265  runtime/test_path.cjs
+4910bda5e0f79fa5e34b156bdc0cb0e4b2046b4576a65b0cc88ecdf0aad4e9ef  runtime/test_personal_pdf.cjs
+660ee7fe3e7ad10c7318f5aa2ba881e5a052e77cd80cdaa384cfbb11b05db540  runtime/test_pipeline.py
+14eebc832b0e67d3465923f15bf9b617a23f70502a864a62ddc3091022a88f56  runtime/test_png11.py
+b59ed263993facfc22d2c4a1645595fc3b972071d28bf6d72f98a3419850dacd  runtime/test_preview_guard.cjs
+1f8c134f599e619400d31b89cf7f1b63c2cf384bfc1f1777dba96a5432d033d1  runtime/test_rc10_ui.cjs
+ff34e5adf5fe11954383ac77b02a5639d5856b1dbbe3086c7d074be0b7549cc0  runtime/test_rc2.cjs
+2be049adf52385feb62c1115385622f45dfc2f055e83ac08223ad0c4319629a5  runtime/test_rc3.py
+88289d9e8a5cf09c6efbbecc6dc78e75f0b6493bd3367b2d64e8f7b96a9a8a65  runtime/test_rc6.cjs
+be8cb560438858bcd59f5af2200fb353d395758f67f6d95b4910db3754e104d9  runtime/test_rc7.cjs
+98fa786ca553934ed7598507273b46e24426e41db2adb8c32465a27c554174ac  runtime/test_rc8.cjs
+ffc957beb34598a60fb409d07f309b81614e1d4f7a6267f4c478a6108c1b2c9a  runtime/test_rc9_export.cjs
+c0033dae000c2aaaea91c9c42897fa2d257dba5c7bf80ec515280ee0bbe3a950  runtime/test_rc9_legacy.cjs
+1d507565dac3cf2c7bb96059899d23d34874dfacda4190b90f81e0258b436a96  runtime/test_rc9_overview.cjs
+049587bd8a417174404c4e6c49de6e6e534107a32ee76438c77572c094c4f91d  runtime/test_recovery9.py
+46e22b3671732c494caa0d0ab0fa4844cfc20aad37bbee1674a9b14a6703acab  runtime/test_recovery_history.cjs
+2e288bdefdb0428e644b9e00eaabb03d158fba1476635d7cecf48572b181880a  runtime/test_regions1115.cjs
+f0f9e0f2bd51af0a71c24749aeaa6f09cbdd0ca29bdfa10e4054717c663d0b0a  runtime/test_registry.cjs
+b69f8786c0b3946701112e5ca264b2caa70478427bac9a411401d1f7b31670a7  runtime/test_replay.cjs
+8210fe255f1b481889107b3b9ed5671f17b97aff99c80b632515e98c1da54cb6  runtime/test_report.cjs
+6c557b7ed93be10bbc63c03eed2f48939b6e13457255f80292f51452170eb119  runtime/test_review.cjs
+6d4ff91c58c591b161a36fe2ce2344e271665c3812cbaea1c88566f07e7fab11  runtime/test_roles.cjs
+d9630233ac872312d31753b89716365a2591789e41e536028259e5bddf3d3c31  runtime/test_rules11.cjs
+8d485e1c3cc82a919e7649875c311ff75fd2eaed9bd4cf45b9876f3dd6df7ced  runtime/test_rules11.py
+2f47bc76f746de44a395811717d54ccba76cb66347dffefe78279c149dc9dac9  runtime/test_security_overview.cjs
+4a927f28034adc06bf8f9950fad65674c62e2c781ab8ac01ea5e1af302507625  runtime/test_session.cjs
+eb398028622ab84323f7403f53295020a20fae3fc9b247c030a641cce9d187a4  runtime/test_similarity1113.py
+7589b1f1d358fbfcb130d581fe08bdf41e201218a1622bd51cdf306797c1ec3e  runtime/test_spectrum.cjs
+ceff1684c46cf66bc04d3abd751911ba3ccac102c2aff884ee40ff378e85f735  runtime/test_summary1110.cjs
+940e9942dc81dc2241c1c30a8228fd1f84ba9f0a4e0757abca7be9a01c3b3254  runtime/test_sync.cjs
+cf734c54843355a4c215c57d54c990ed5b4c3ea4f4e9a094ffd8190fd740a5fb  runtime/test_verdict11.cjs
+fe18d0ce2d82b2f02d87c7e87034e408087f290831b177333e64956d3ce13ea4  runtime/test_video118.py
+d259ae5ac6236247e69c8365a403555d7213c497b327d749bdef9e762dda40fd  runtime/test_video_lab.cjs
+e7a0059105f31b87200b85dcbbfca8f6927a4f80e9cbb106861ca10572081560  runtime/test_video_preview.py
+50d4002fc3c117df96cad3f9f1f5be98c505406c9d77804bc0d011c1ac4d3cef  runtime/test_workspace.cjs
+a536ee344adee09812473b24363605a6efaa48d11d7daeac8b348f9e52942c67  runtime/test_workspace12.cjs
+CHECKSUMS
+if ((drift)); then echo "Source differences detected. Review listed files before testing."; exit 2; fi
+echo 'RC13 source checks passed'
+if [[ ${2:-} == --source-only ]]; then exit 0; fi
+logs=$(mktemp -d "$HOME/forensichain-validation.XXXXXXXX")
+echo "Private local logs in $logs"
+failed=0
+run_check(){
+  local name=$1
+  shift
+  if "$@" >"$logs/$name.log" 2>&1; then echo "PASS $name"; else echo "FAILED $name · see private log"; failed=1; fi
+}
+run_check authenticator node runtime/setup_authenticator.cjs
+run_check overview node runtime/check_security_overview.cjs
+echo '===== Engine, 23 formats, Node, production build and controlled benchmark ====='
+./forensic-ai/bin/python3 runtime/evaluate_rc11.py | tee "$logs/evaluation.log" || failed=1
+echo '===== Read-only master audit · keep the demo idle ====='
+cd backend
+rc=0
+node scripts/masterForensicAudit.js >"$logs/audit.log" 2>&1 || rc=$?
+if [[ $rc != 0 && $rc != 2 ]]; then echo 'Audit failed. Check audit.log locally.'; exit 1; fi
+../forensic-ai/bin/python3 - "$logs/audit.log" "$rc" <<'PY'
+import hashlib,json,re,sys
+from pathlib import Path
+matches=re.findall(r"^Report directory: (.+)$",Path(sys.argv[1]).read_text(),re.M)
+if len(matches)!=1: raise SystemExit("Missing new report path")
+folder=Path(matches[0]).resolve()
+if folder.parent!=Path("audit-reports").resolve() or not folder.name.startswith("FORENSIC-AUDIT-"): raise SystemExit("Unexpected report location")
+expected=[hashlib.sha256((folder/name).read_bytes()).hexdigest()+"  "+name for name in ("report.json","report.txt")]
+if (folder/"SHA256SUMS").read_text().splitlines()!=expected: raise SystemExit("Report checksum mismatch")
+r=json.loads((folder/"report.json").read_text())
+checks=r["system_checks"]
+print("Report checksums OK",folder.name)
+print("Audit",r["overall_status"],"· preservation",sum(v is True for v in checks.values()),"/",len(checks))
+for m in r["modules"]: print(m["name"],m["status"])
+if (r["report_id"]!=folder.name or r["mode"]!="READ ONLY" or len(checks)<12 or
+    not all(v is True for v in checks.values()) or len(r["modules"])!=7 or
+    any(m["status"] not in ("PASS","REVIEW_REQUIRED") for m in r["modules"]) or
+    r["overall_status"]!={"0":"PASS","2":"REVIEW_REQUIRED"}[sys.argv[2]]):
+    raise SystemExit("Audit status or preservation check failed")
+PY
+if ((failed)); then echo 'VALIDATION FAILED'; exit 1; fi
+if ((drift || rc==2)); then echo 'REVIEW REQUIRED · keep findings open'; exit 2; fi
+echo 'AUTOMATED CHECKS PASSED · visual verification still required'

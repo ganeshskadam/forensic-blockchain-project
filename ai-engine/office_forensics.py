@@ -273,6 +273,8 @@ def analyze_office_document(file_path):
 
                 if metadata["tracked_change_element_count"]:
 
+                    from fc_rules.edits import tracked_dates
+                    metadata.update(tracked_dates(root))
                     signals.append(
                         "Tracked change elements found in main document"
                     )

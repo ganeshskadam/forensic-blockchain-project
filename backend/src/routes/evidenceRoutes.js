@@ -43,6 +43,11 @@ router.get(
   evidenceController.getAllEvidence
 );
 
+const batch121 = require("../services/batch121").handlers(
+  require("../db"), () => require("../services/forensicAIService"));
+router.get("/batch/plan", verifyToken, requireRole("admin"), batch121.plan);
+router.post("/batch/run", verifyToken, requireRole("admin"), batch121.run);
+
 // Master audit console - admin only
 router.get(
   "/audit/all",

@@ -1,7 +1,10 @@
+import ReportSummary from "./ReportSummary";
+import {screening} from "./screening.mjs";
+import RuleReport from "./RuleReport";
 import { useEffect, useState } from "react";
 import api from "../api/axiosClient";
 
-export default function AnalysisHistory({item,refresh,review=false,readOnly=false}) {
+export default function AnalysisHistory({item,refresh,renderPreview,review=false,readOnly=false}) {
   const url = "/evidence/"+encodeURIComponent(item.evidence_id)+(review ? "/review-history" : "/analyses");
   const [rows,setRows] = useState(null);
   const [busy,setBusy] = useState(false);
@@ -26,17 +29,19 @@ export default function AnalysisHistory({item,refresh,review=false,readOnly=fals
     finally { setBusy(false); }
   }
   return <section style={{overflowWrap:"anywhere",padding:"1rem 0"}}>
+    {renderPreview?.(rows?.[0])}
     <h3>Screening history</h3>
     <p>Rule-based checks. A low score cannot establish authenticity.</p>
     {!readOnly && <button type="button" className="ghost-button" disabled={busy || !rows} onClick={repeat}>
       {busy ? "Processing…" : rows?.length===0 ? "Run first screening" : "Run screening again"}</button>}
     <span role="status"> {message}</span>
-    {rows?.length>=2 && <p>Latest: {rows[0].ai_result} (risk {rows[0].score ?? "unknown"}) · Previous: {rows[1].ai_result} (risk {rows[1].score ?? "unknown"})</p>}
+    {!!rows?.length && <ReportSummary item={item} rows={rows}/>}
     {rows?.length===0 && <p>No saved results.</p>}
     {rows?.map(r=><details key={r.analysis_id} style={{marginTop:12}}>
-      <summary>#{r.analysis_id} · {r.engine_version || "Legacy"} · {r.ai_result}</summary>
+      <summary>#{r.analysis_id} · {r.screening_mode==="admin_batch"?"Admin batch · ":""} {r.engine_version || "Legacy"} · {screening(r).label}{screening(r).review?" · Review required":""}</summary>
       <p>{r.recorded_at || r.legacy_time} · {r.analysis_trigger || "Trigger unknown"} · User {r.requested_by ?? "unknown"}</p>
-      <p>Risk {r.risk ?? "unavailable"} {r.score} · Schema {r.analysis_schema_version ?? "legacy"}</p>
+      <p>Structural risk {r.risk ?? "unavailable"} {r.score} · Schema {r.analysis_schema_version ?? "legacy"}</p>
+      <RuleReport rules={r.expert_rules} compact/>
       <code>{r.analyzed_sha256 || "No recorded analysis hash"}</code>
       {Array.isArray(r.reasons) && r.reasons.map((reason,i)=><p key={i}>{String(reason)}</p>)}
     </details>)}

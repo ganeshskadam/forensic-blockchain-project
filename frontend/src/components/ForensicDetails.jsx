@@ -1,3 +1,4 @@
+import RuleReport from "./RuleReport";
 import { useState } from "react";
 import ReportSection from "./ReportSection";
 import AdvancedMetadata from "./AdvancedMetadata";
@@ -88,11 +89,6 @@ export default function ForensicDetails({ evidence }) {
         )
       : null;
 
-  const confidenceAvailable =
-    details.confidence_available === true &&
-    evidence.ai_confidence != null &&
-    Number.isFinite(Number(evidence.ai_confidence));
-
   const syntheticAvailable =
     synthetic.result &&
     synthetic.result !== "NOT_AVAILABLE";
@@ -114,6 +110,7 @@ export default function ForensicDetails({ evidence }) {
   return (
     <div className="forensic-details-panel">
 
+      <RuleReport rules={forensic.expert_rules}/>
       <div className="report-toolbar">
 
         <span>FORENSIC REPORT SECTIONS</span>
@@ -139,7 +136,7 @@ export default function ForensicDetails({ evidence }) {
       </div>
 
       <ReportSection
-        title="Risk Assessment"
+        title="Structural risk assessment"
         defaultOpen={true}
         command={command}
       >
@@ -152,7 +149,7 @@ export default function ForensicDetails({ evidence }) {
         />
 
         <Metric
-          label="RISK SCORE"
+          label="STRUCTURAL SCORE"
           value={
             details.risk_score != null
               ? `${details.risk_score}/100`
@@ -160,20 +157,7 @@ export default function ForensicDetails({ evidence }) {
           }
         />
 
-        <Metric
-          label="MODEL CONFIDENCE"
-          value={
-            confidenceAvailable
-              ? `${Number(evidence.ai_confidence).toFixed(0)}%`
-              : "Not available"
-          }
-        />
-
-        <Metric
-          label="ANALYSIS METHOD"
-          value="Heuristic screening"
-        />
-
+        <Metric label="ANALYSIS METHOD" value={forensic.expert_rules?"Rule-based forensic analysis":"Heuristic screening"} />
       </div>
 
       {evidence.ai_model && (
@@ -380,9 +364,9 @@ export default function ForensicDetails({ evidence }) {
         </ReportSection>
       )}
 
-      {synthetic.result && (
+      {!forensic.expert_rules && synthetic.result && (
         <ReportSection
-          title="Synthetic Content Screening"
+          title="Earlier heuristic screening"
           command={command}
         >
         <div className="forensic-section">

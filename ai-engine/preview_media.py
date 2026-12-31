@@ -73,6 +73,75 @@ def office(raw, ext):
                     note=note + " · Excerpt only, no formatting or embedded objects")
 
 
+def inspection_maps(frame, label, budget):
+    """Compute from the oriented display copy before any watermark or padding."""
+    import os
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["OMP_NUM_THREADS"] = "1"
+    import numpy as np
+    from PIL import ImageFilter
+    w,h = frame.size
+    if min(w,h)<16:
+        return {}
+    rgb = Image.new("RGB",frame.size,"#172122")
+    rgb.paste(frame,mask=frame.getchannel("A"))
+    lum = rgb.convert("L")
+    a = np.asarray(lum,dtype=np.float32)
+    result = {}
+    def render(name, values, scale, spectral=False):
+        nonlocal budget
+        level = np.uint8(np.clip(values * (255/max(scale,1e-6)),0,255))
+        palette = np.array([[9,18,39],[27,76,128],[22,192,174],[255,211,87],[255,249,231]])
+        lut = np.stack([np.interp(np.arange(256),[0,64,128,192,255],c) for c in palette.T],axis=1)
+        colored = Image.fromarray(lut.astype(np.uint8)[level])
+        if not spectral:
+            colored = colored.resize((w,h))
+        out = Image.new("RGB",(max(640,colored.width),colored.height+30),"#172122")
+        out.paste(colored,((out.width-colored.width)//2,0))
+        mark = stamp(out.size,label)
+        out.paste(mark,mask=mark)
+        buf = io.BytesIO()
+        out.save(buf,"JPEG",quality=82)
+        if buf.tell()<=budget:
+            result[name]=base64.b64encode(buf.getvalue()).decode()
+            budget-=buf.tell()
+    residual = np.abs(a-np.asarray(lum.filter(ImageFilter.GaussianBlur(1))))
+    render("noise",residual,24)
+    dy,dx = np.gradient(a)
+    render("edges",np.hypot(dx,dy),64)
+    # A central square avoids stretching frequencies on wide images.
+    n=min(w,h,512)
+    y,x=(h-n)//2,(w-n)//2
+    crop=a[y:y+n,x:x+n]
+    window=np.hanning(n)
+    amp=np.abs(np.fft.fftshift(np.fft.fft2((crop-crop.mean())*window[:,None]*window[None,:])))
+    peak=float(amp.max())
+    db=20*np.log10(np.maximum(amp/max(peak,1e-8),1e-4))
+    render("spectrum",db+80,80,True)
+    result["crop"]=n
+    # Group exact non-flat luminance tile pairs by their shared displacement.
+    tiles=np.asarray(lum)[:h//16*16,:w//16*16].reshape(h//16,16,w//16,16).transpose(0,2,1,3)
+    seen,groups={},{}
+    for y,x in zip(*np.where(tiles.std(axis=(2,3))>=15)):
+        key=tiles[y,x].tobytes()
+        y,x=int(y),int(x)
+        matches=seen.setdefault(key,[])
+        for yy,xx in matches:
+            if max(abs(x-xx),y-yy)>=3:
+                groups.setdefault((y-yy,x-xx),[]).append((yy,xx,y,x))
+        if len(matches)<8:
+            matches.append((y,x))
+    pairs=max(groups.values(),key=len,default=[])
+    result["pairs"]=len(pairs)
+    if len(pairs)>=4:
+        overlay=a*.18
+        for y0,x0,y1,x1 in pairs:
+            for y,x,level in [(y0,x0,128),(y1,x1,192)]:
+                overlay[16*y:16*y+16,16*x:16*x+16]=level
+        render("repeat",overlay,255)
+    return result
+
+
 def jpeg_residual(image):
     # Compare in stored pixel order to preserve the JPEG block grid.
     rgb = image.convert("RGB")
@@ -181,6 +250,7 @@ def convert(raw, ext, label, page=1):
                 residual = jpeg_residual(image)
             except (ValueError, MemoryError, OSError):
                 pass
+        meta["orientation"]=image.getexif().get(274,1)
         image.thumbnail((1200, 1200))
         frame = ImageOps.exif_transpose(image).convert("RGBA")
     output = Image.new("RGB", (max(640, frame.width), frame.height+30), "#172122")
@@ -191,6 +261,7 @@ def convert(raw, ext, label, page=1):
     output.save(buf, "JPEG", quality=84)
     if ext == "pdf":
         return "image/jpeg", buf.getvalue(), dict(page=page, pages=pages)
+    meta["frame"]=[(output.width-frame.width)//2,0,frame.width,frame.height]
     details = dict(note="Watermarked copy", imageInfo=meta)
     if residual is not None and residual.size == frame.size:
         layer = Image.new("RGB", output.size, "#172122")
@@ -200,6 +271,11 @@ def convert(raw, ext, label, page=1):
         layer.save(extra, "JPEG", quality=88)
         if buf.tell() + extra.tell() <= 4 << 20:
             details["ela"] = base64.b64encode(extra.getvalue()).decode()
+    budget = (4 << 20) - buf.tell() - (extra.tell() if "ela" in details else 0)
+    try:
+        meta["maps"] = inspection_maps(frame,label,budget)
+    except (ImportError,MemoryError,OSError,ValueError,RuntimeError):
+        meta["maps"] = {}
     return "image/jpeg", buf.getvalue(), details
 
 

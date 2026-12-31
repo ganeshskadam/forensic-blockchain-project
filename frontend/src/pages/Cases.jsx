@@ -187,25 +187,27 @@ export default function Cases() {
         </div>
       )}
 
+      <div className="switch12" role="group" aria-label="Case status">
+        {["","open","closed","archived"].map(s=><button key={s} aria-pressed={status===s} onClick={()=>setStatus(s)}>
+          {s?s[0].toUpperCase()+s.slice(1):"All cases"} · {cases.filter(c=>!s||c.status===s).length}</button>)}
+      </div>
       <div className="cases-toolbar">
 
         <div className="cases-count">
           <strong>{filteredCases.length}</strong>
-          <span>AUTHORIZED CASES</span>
+          <span>MATCHING CASES</span>
         </div>
 
         <select className="work-select" aria-label="Filter priority" value={priority} onChange={e=>choose(e.target.value)}>
           <option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option>
         </select>
-        <select className="work-select" aria-label="Filter case status" value={status} onChange={e=>setStatus(e.target.value)}>
-          <option value="">All statuses</option><option value="open">Open</option><option value="closed">Closed</option><option value="archived">Archived</option>
-        </select>
+        <button className="ghost-button" onClick={()=>{choose("");setSearch("");setStatus("")}}>Clear filters</button>
         <div className="search-box">
           <Search size={15} />
 
           <input
             type="text"
-            placeholder="SEARCH CASE DATABASE..."
+            aria-label="Search cases" placeholder="Case number, title or description"
             value={search}
             onChange={(event) =>
               setSearch(event.target.value)

@@ -28,6 +28,8 @@ METADATA_TAGS = [
     "TrackModifyDate",
     "Creator",
     "CreatorTool",
+    "DigitalSourceType",
+    "Encoder",
     "Producer",
     "Software",
     "Application",

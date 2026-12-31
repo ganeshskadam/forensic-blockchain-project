@@ -102,7 +102,7 @@ export default function Login(){
           </svg>
           <Fingerprint strokeWidth={1.05}/>
         </div>
-        <div className="access-copy"><strong>Digital evidence workspace</strong>
+        <div className="access-copy"><strong>Forensic evidence workspace</strong>
           <p>Manage cases, review evidence and trace custody history in one place.</p></div>
       </section>
       <section className="access-panel" aria-labelledby="access-heading">

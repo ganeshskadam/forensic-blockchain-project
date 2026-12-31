@@ -1,28 +1,89 @@
-# Blockchain-Based Digital Forensic Evidence Management
+# ForensiChain
 
-Academic final-year project using React, Express, PostgreSQL, Solidity/EVM and Python rule-based multimedia forensic screening.
+Blockchain-Based Digital Forensic Evidence Management
 
-## Release candidate: persistent local demonstration
+Academic final-year project using React, Express,
+PostgreSQL, Solidity/EVM and Python rule-based
+multimedia forensic screening.
 
-The persistent demo creates an isolated copy of the existing Kali project data and a new local blockchain. Existing evidence and transaction references remain unchanged. The initial replay is explicitly documented. Historical ledger receipts cannot be recovered from PostgreSQL alone.
+## Release status
 
-See [installation, startup, backup and testing](docs/demo-guide.md) and [architecture](docs/architecture.md).
+**v1.1.0-rc.13 — Academic demonstration candidate**
 
-### Features
+This release candidate is intended for restricted,
+authorized local demonstrations only.
 
-- Case assignment and role-based evidence access
-- SHA-256 registration and integrity verification
-- Evidence and custody transaction journals
-- Persistent local EVM ledger with checkpoint/receipt validation
-- Image, audio, video, document and metadata screening
-- Append-only analysis versions and manual reanalysis
-- Protected forensic PDF and text reports with SHA-256 manifest
-- Read-only master audit and offline orphan review
+It is not approved for production, public deployment,
+operational forensic investigations or legal certification.
 
-The screening score is heuristic and cannot establish authenticity, AI generation or guilt. The local ledger is controlled by the demo operator. No claim of production or legal certification is made.
+## Features
 
-## Status
+- Case assignment and role-based evidence access.
+- SHA-256 evidence registration and integrity verification.
+- Evidence and custody transaction journals.
+- Persistent local EVM ledger with checkpoint validation.
+- Image, audio, video, document and metadata screening.
+- Versioned analysis history and manual reanalysis.
+- Batch screening and evidence inspection workspaces.
+- Rule-based findings and forensic report summaries.
+- Protected PDF and text reports with SHA-256 manifests.
+- Read-only master audit and offline recovery tools.
 
-See the [Kali recovery results and outstanding findings](docs/recovery-check.md). The administrator manages users and assignments. Investigators work on assigned cases. Assigned forensic analysts can repeat screening. Legal staff have read-only review access.
+## Technology stack
 
-Release candidate for academic demonstration. Run the acceptance checklist against your local database and evidence files before tagging a final 1.0.0 release. Preserve all historical integrity findings.
+- React and Vite
+- Node.js and Express
+- PostgreSQL
+- Solidity 0.8.28 and Ethereum-compatible local ledger
+- Python forensic screening engine 2.11.0
+- Screening rules version 1.13
+
+## Verification
+
+Development verification recorded:
+
+- 95 Python tests passed.
+- 179 Node.js tests passed.
+- 22 smart contract tests passed.
+- 23 supported preview formats checked.
+- 348 controlled benchmark evaluations across 14 categories.
+- 12 of 12 evidence preservation checks passed.
+
+These results do not establish real-world forensic
+accuracy, comprehensive security or production readiness.
+
+## Documentation
+
+- [RC13 release notes](docs/v1.1-rc13.md)
+- [Known limitations](docs/known-limitations.md)
+- [Architecture](docs/architecture.md)
+- [Existing demonstration guide](docs/demo-guide.md)
+- [Historical recovery findings](docs/recovery-check.md)
+- [Access validation](docs/access-validation.md)
+- [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
+
+## Access and evidence protection
+
+Administrators manage users and assignments.
+Investigators work on assigned cases.
+Assigned forensic analysts can repeat screening.
+Legal staff have read-only review access.
+
+Use only authorized demonstration data.
+
+Never publish evidence files, database dumps, credentials,
+private keys, authenticator secrets or private audit reports.
+
+## Disclaimer
+
+Screening results are heuristic indicators, not proof
+of authenticity, manipulation, AI generation or guilt.
+
+The local blockchain is controlled by the demo operator.
+Replayed transactions cannot establish the validity
+of unavailable original historical receipts.
+
+Known security and historical provenance findings remain
+open. Independent Python installation and regression passed.
+Source-only installer acceptance remains pending.

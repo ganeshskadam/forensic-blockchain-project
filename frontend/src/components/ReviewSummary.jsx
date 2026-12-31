@@ -34,7 +34,7 @@ function Findings({module:m}){
     {d.replay&&<p className="r8replay">The audit confirmed local replay events. Historical findings remain open.</p>}
     {!d.metrics.length&&<p>Summary counts unavailable. Check this module in the saved report.</p>}
     {[[d.metrics,"Checks and totals"],[d.classifications,"Classifications"]].map(([rows,title])=>
-      rows.length>0&&<div key={title}><h3>{title}</h3>
+      rows.length>0&&<div className="audit13" data-local={title==="Files and current local chain"} key={title}><h3>{title}</h3>{title==="Original registration history"&&<small>Historical receipts require independent verification against the original chain.</small>}
         <dl className="r8counts">{rows.map(({key,value})=><div key={key}>
           <dt>{key.toLowerCase().replaceAll("_"," ")}</dt><dd>{value}</dd>
         </div>)}</dl>
@@ -74,8 +74,8 @@ export default function ReviewSummary(){
           <details className="r8module" open>
             <summary>Current checks and historical findings</summary>
             <p>Saved counts only. A local receipt does not establish the original transaction history. Each journal record can have several failed checks.</p>
-            {overview(modules).map(({title,items})=><div key={title}>
-              <h3>{title}</h3>
+            {overview(modules).map(({title,items})=><div className="audit13" data-local={title==="Files and current local chain"} key={title}>
+              <h3>{title}</h3>{title==="Original registration history"&&<small>Historical receipts require independent verification against the original chain.</small>}
               <dl className="r8counts">{items.map(({label,value})=><div key={label}>
                 <dt>{label}</dt><dd>{value}</dd>
               </div>)}</dl>

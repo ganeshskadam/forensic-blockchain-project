@@ -85,7 +85,7 @@ def analyze_audio(file_path):
         process = subprocess.run(
             [
                 "ffprobe",
-                "-v", "error",
+                "-v", "error", "-protocol_whitelist", "file",
                 "-show_format",
                 "-show_streams",
                 "-of", "json",
@@ -263,7 +263,7 @@ def analyze_audio(file_path):
                 [
                     "ffmpeg",
                     "-nostdin",
-                    "-v", "error",
+                    "-v", "error", "-protocol_whitelist", "file",
                     "-ss", str(position),
                     "-i", str(path.resolve()),
                     "-t", str(window_seconds),

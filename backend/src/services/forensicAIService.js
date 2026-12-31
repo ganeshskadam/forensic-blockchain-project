@@ -16,7 +16,7 @@ class ScreeningError extends Error {
     this.status = status;
   }
 }
-async function analyzeEvidence(id, file, trigger, user) {
+async function analyzeEvidence(id, file, trigger, user, batch = false) {
   if (!["upload", "manual_reanalysis"].includes(trigger) ||
       !Number.isSafeInteger(Number(user)) || Number(user) < 1) throw Error("Invalid request");
   if (active.has(id) || active.size >= 2) throw new ScreeningError(409, "Screening is busy. Check history before retrying.");
@@ -26,7 +26,7 @@ async function analyzeEvidence(id, file, trigger, user) {
     if (!/^[a-f0-9]{64}$/.test(hash)) throw Error("Invalid blockchain digest");
     const { stdout } = await run(path.join(root,"forensic-ai/bin/python3"),
       [path.join(root,"ai-engine/run_verified.py"), id, path.resolve(root,"backend",file),
-       trigger, String(user), hash], { cwd: root, timeout: 300000, maxBuffer: 1048576 });
+       trigger, String(user), hash, ...(batch ? ["--batch121"] : [])], { cwd: root, timeout: 300000, maxBuffer: 1048576 });
     return { success: true, output: stdout, saved: JSON.parse(stdout) };
   } catch (error) {
     console.error("Analysis failed", error.code || "verification or processing error");

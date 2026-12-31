@@ -44,6 +44,9 @@ def analyze_image(file_path):
 
     try:
         image = Image.open(file_path)
+        if image.width * image.height > 32_000_000:
+            image.close()
+            raise ValueError("Still image exceeds the 32 MP safety limit")
 
         result["metadata"]["format"] = image.format
         result["metadata"]["width"] = image.width
@@ -90,6 +93,9 @@ def analyze_image(file_path):
             result["forensic_indicators"].append(
                 "Image successfully decoded"
             )
+
+        image.close()
+        del rgb_image, cv_image
 
         # Advanced forensic analysis
         forensic_analysis = analyze_image_forensics(
@@ -200,6 +206,7 @@ def analyze_video(file_path):
     try:
         command = [
             "ffprobe",
+            "-protocol_whitelist", "file",
             "-v",
             "quiet",
             "-show_entries",
@@ -333,7 +340,7 @@ def analyze_video(file_path):
 
     except Exception as e:
         result["warnings"].append(
-            f"Video metadata analysis failed: {str(e)}"
+            f"Video metadata analysis failed"
         )
 
     # --------------------------------------------------
@@ -693,27 +700,17 @@ def analyze_file(file_path):
         "analysis": {}
     }
 
-    audio_extensions = {
-        ".mp3",
-        ".wav",
-        ".m4a",
-        ".flac",
-        ".ogg",
-        ".aac"
-    }
-
-    if (
-        mime_type.startswith("audio/")
-        or path.suffix.lower() in audio_extensions
-    ):
+    from fc_rules import kind_for
+    kind = kind_for(path)
+    if kind == "audio" or (kind is None and mime_type.startswith("audio/")):
         from audio_forensics import analyze_audio
 
         result["analysis"] = analyze_audio(path)
 
-    elif mime_type.startswith("image/"):
+    elif kind == "image" or (kind is None and mime_type.startswith("image/")):
         result["analysis"] = analyze_image(path)
 
-    elif mime_type.startswith("video/"):
+    elif kind == "video" or (kind is None and mime_type.startswith("video/")):
         result["analysis"] = analyze_video(path)
 
     elif path.suffix.lower() in (
@@ -725,14 +722,14 @@ def analyze_file(file_path):
 
         result["analysis"] = analyze_office_document(path)
 
-    elif mime_type == "application/pdf":
+    elif kind == "pdf" or mime_type == "application/pdf":
         from document_forensics import analyze_pdf_document
         result["analysis"] = analyze_pdf_document(path)
 
     elif (
         mime_type.startswith("text/")
         or mime_type == "application/json"
-        or path.suffix.lower() in (".txt", ".csv", ".json")
+        or kind == "text"
     ):
         from document_forensics import analyze_text_document
         result["analysis"] = analyze_text_document(path)

@@ -24,6 +24,36 @@ class Checks(unittest.TestCase):
         self.cur.fetchone.side_effect=[(self.h,"src",1),(3,),(22,None,None)]
     def run_save(self,**kw):
         return v.run_versioned_analysis("test","src","manual_reanalysis",3,dry_run=False,chain_hash=kw.get("digest",self.h))
+    def test_rule_snapshot(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"duplicate.json"
+            path.write_text('{"x":1,"x":2}')
+            self.p["snapshot_path"]=path
+            result=v.run_versioned_analysis("test","src")
+            rules=result["analysis_details"]["forensic_analysis"]["expert_rules"]
+            self.assertEqual(rules["status"],"REVIEW_REQUIRED")
+            self.assertEqual(rules["findings"][0]["code"],"DUPLICATE_KEYS")
+            self.assertEqual(rules["origin"],"UNDETERMINED")
+            db.commit.assert_not_called()
+    def batch(self, previous):
+        self.cur.fetchone.side_effect=[(3,),(self.h,"src",1),(3,),previous,(23,None,None)]
+        return v.run_versioned_analysis("test","src","manual_reanalysis",3,
+            dry_run=False,chain_hash=self.h,batch=True)["saved"]
+    def test_batch_append(self):
+        self.assertEqual(self.batch((1,"2.9.0",self.h))["analysis_id"],23)
+        self.assertIn("admin_batch",self.cur.execute.call_args.args[1][4])
+        self.assertTrue(any("FOR UPDATE" in c.args[0] for c in self.cur.execute.call_args_list))
+        db.commit.assert_called_once()
+    def test_batch_duplicate(self):
+        self.assertTrue(self.batch((22,"2.11.0",self.h))["skipped"])
+        db.commit.assert_not_called()
+        self.assertFalse(any("INSERT" in c.args[0] for c in self.cur.execute.call_args_list))
+    def test_batch_later(self):
+        with self.assertRaises(ValueError):
+            self.batch((22,"2.12.0",self.h))
+        db.commit.assert_not_called()
     def test_success(self):
         self.assertEqual(self.run_save()["saved"]["analysis_id"],22)
         db.commit.assert_called_once()

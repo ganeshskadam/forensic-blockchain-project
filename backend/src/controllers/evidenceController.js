@@ -1058,8 +1058,16 @@ reportLines.push(
        FROM ai_analysis WHERE evidence_id=$1 ORDER BY analysis_id DESC`, [id]);
     reportLines.push("", "ANALYSIS HISTORY");
     for (const row of history.rows) {
-      reportLines.push("#" + row.analysis_id + " | " + (row.engine_version || "Legacy") +
-        " | " + row.ai_result + " | Risk " + (row.risk ?? "unknown"),
+      const rules = row.analysis_details?.forensic_analysis?.expert_rules;
+      reportLines.push("#" + row.analysis_id + " | " + (row.engine_version || "Legacy"));
+      if (rules) {
+        if (rules.earlier_creation) reportLines.push("AI generation declared in history | Unverified");
+        else if (rules.earlier_ai) reportLines.push("AI use declared in history | Unverified");
+        if (rules.origin === "AI_GENERATION_METADATA_FOUND")
+          reportLines.push("AI generation metadata found | Unverified");
+        reportLines.push("Supplementary screening | " + rules.status);
+      }
+      reportLines.push("Structural screening | " + row.ai_result + " | Structural risk " + (row.risk ?? "unknown"),
         "Analyzed SHA-256 " + (row.analyzed_sha256 || "unrecorded"),
         "Trigger " + (row.analysis_trigger || "unknown") + " | User " +
         (row.requested_by ?? "unknown") + " | " + (row.recorded_at?.toISOString() || "legacy"), JSON.stringify(row.analysis_details));

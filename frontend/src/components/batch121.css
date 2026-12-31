@@ -1,0 +1,12 @@
+.fc12 .batch121{border:1px solid var(--br12,#355160);border-radius:14px;padding:18px;margin:16px 0;overflow-wrap:anywhere}
+.batch121 header,.numbers121{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+.batch121 h3{margin:0 0 4px;font-size:18px}
+.batch121 p{font-size:14px;line-height:1.55;margin:12px 0}
+.batch121 button,.batch121 summary{cursor:pointer;font:inherit}
+.batch121 button{border:1px solid #428b83;padding:10px 16px;border-radius:8px;background:transparent;color:inherit}
+.batch121 button.primary-button{background:#5be2c4;color:#08221d;font-weight:700}
+.batch121 button:disabled{opacity:.6;cursor:default}
+.numbers121>div{flex:1 1 115px;background:#569eae19;padding:12px;border-radius:9px;font-size:13px}
+.numbers121 b{display:block;font-size:22px}
+.batch121 progress{width:100%;accent-color:#1caa94;margin-top:14px;height:9px}
+.batch121 details{max-height:230px;overflow:auto}

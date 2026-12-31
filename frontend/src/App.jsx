@@ -1,3 +1,7 @@
+import {screening} from "./components/screening.mjs";
+import Picker12,{FileBadge} from "./components/Picker12";
+import {caseChoices} from "./components/workspace12.mjs";
+import {Verdict} from "./components/RuleReport";
 import SecurityOverview from "./components/SecurityOverview";
 import Directory from "./components/Directory";
 import EmployeeRegistry from "./components/EmployeeRegistry";
@@ -5,8 +9,10 @@ import {Preview} from "./components/AccountTools";
 import EvidenceName from "./components/EvidenceName";
 import AdminSecurity from "./components/AdminSecurity";
 import { ReviewDesk, UserForm } from "./components/ReviewDesk";
+import {Jump13,Checks13} from "./components/Inspect13";
+import {buckets} from "./components/inspect13.mjs";
+import Batch121 from "./components/Batch121";
 import AnalysisHistory from "./components/AnalysisHistory";
-import ForensicDetails from "./components/ForensicDetails";
 import {
   BrowserRouter,
   Navigate,
@@ -15,7 +21,8 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+const ForensicDetails = lazy(() => import("./components/ForensicDetails"));
 
 import {
   AuthProvider,
@@ -399,6 +406,8 @@ useEffect(() => {
    ========================================================= */
 
 function EvidencePage() {
+  const {user:operator}=useAuth();
+  const [batchRevision,bumpBatch]=useState(0);
   const params=new URLSearchParams(useLocation().search);
   const [filters,setFilters]=useState({query:params.get("id")||"",caseId:params.get("case")||"",mode:params.get("mode")||"",ext:params.get("ext")||"",order:""});
   const [current,jump]=useState(1),[size,resize]=useState(12),[table,setTable]=useState(false);
@@ -534,7 +543,7 @@ async function handleVerify(id) {
      <PageHeader
   eyebrow="ForensiChain"
   title="Evidence Registry"
-  description="Evidence metadata, AI findings, cryptographic integrity and blockchain registration."
+  description="Review screening findings and verify registered files."
   action={
     <button
       className="primary-button"
@@ -560,6 +569,8 @@ async function handleVerify(id) {
         <StatCard icon={Clock3} label="NO SCREENING RESULT" value={evidence.filter(pending).length}/>
         <StatCard icon={AlertTriangle} label="INVALID HASH FORMAT" value={evidence.filter(invalid).length}/>
       </div>
+
+      {operator?.role==="admin" && <Batch121 refresh={()=>{bumpBatch(n=>n+1);loadEvidence()}} />}
 
       {verifyResult && (
         <div
@@ -610,8 +621,8 @@ async function handleVerify(id) {
             {cases.map(c=><option key={c.case_id} value={c.case_id}>{c.case_number} · {c.title}</option>)}
           </select>
           <select aria-label="Filter screening" value={filters.mode} onChange={e=>change({mode:e.target.value})}>
-            <option value="">All records</option><option value="attention">Needs review</option><option value="pending">No screening result</option>
-            <option value="screened">Screened</option><option value="invalid">Invalid hash format</option>
+            <option value="">All records</option>{buckets.map(([key,label])=><option key={key} value={key}>Coverage · {label}</option>)}<option value="attention">Needs review</option><option value="pending">No screening result</option>
+            <option value="screened">Screened</option><option value="older">Legacy or before 2.4</option><option value="videoReview">Video findings</option><option value="audioReview">Audio findings</option><option value="geometry">Geometric matches</option><option value="allAI">All AI indicators</option><option value="imageReview">Image regions to inspect</option><option value="edits">Possible edits</option><option value="mismatch">Format mismatch</option><option value="generation">AI generation metadata</option><option value="earlierAI">Earlier AI declarations</option><option value="rules">Rule review or incomplete</option><option value="invalid">Invalid hash format</option>
           </select>
           <select aria-label="Sort evidence" value={filters.order} onChange={e=>change({order:e.target.value})}>
             <option value="">Newest first</option><option value="old">Oldest first</option><option value="name">Filename A–Z</option>
@@ -636,12 +647,12 @@ async function handleVerify(id) {
         {loading ? <Loading/> : failure ? <p role="alert">{failure}</p> : !results.length ?
           <EmptyState icon={FileSearch} title="NO MATCHING EVIDENCE" description="Clear filters or check your assigned cases."/> : table ? (
           <div className="r5table"><table><thead><tr>
-            <th>Evidence ID</th><th>File</th><th>Case</th><th>Screening</th><th>SHA-256 format</th>
+            <th>Evidence ID</th><th>File</th><th>Case</th><th>Screening</th><th>SHA-256 format</th><th>Type</th><th>Size</th>
           </tr></thead><tbody>{items.map(item=><tr key={item.evidence_id}>
             <td><button onClick={()=>setSelected(item)}>{item.evidence_id} ↗</button></td>
             <td><EvidenceName name={item.file_name}/></td><td>#{item.case_id}</td>
-            <td>{pending(item)?"Pending":String(item.ai_result).replaceAll("_"," ")}</td>
-            <td style={{color:invalid(item)?"#ffbc89":"#9ee1cf"}}>{invalid(item)?"Invalid":"Valid format"}</td>
+            <td><Verdict row={item}/></td>
+            <td style={{color:invalid(item)?"#ffbc89":"#9ee1cf"}}>{invalid(item)?"Invalid":"Valid format"}</td><td><FileBadge row={item}/></td><td>{Number.isFinite(Number(item.file_size_bytes))?Number(item.file_size_bytes).toLocaleString()+" B":"—"}</td>
           </tr>)}</tbody></table></div>
         ) : (
           <div className="evidence-grid">
@@ -649,7 +660,7 @@ async function handleVerify(id) {
             {items.map(item => (
 
 		<div
-		  className="evidence-card"
+		  className="evidence-card" data-alert13={invalid(item)?"invalid":screening(item).review?"review":"plain"}
           tabIndex={0}
           aria-label={"Open evidence "+item.evidence_id}
           onKeyDown={e=>{if(e.target===e.currentTarget && e.key==="Enter")setSelected(item)}}
@@ -660,10 +671,7 @@ async function handleVerify(id) {
 
                 <div className="evidence-top">
 
-                  <div className="file-icon">
-                    <FileCheck2 size={19} />
-                  </div>
-
+                  <FileBadge row={item}/>
                   {invalid(item)?<strong className="work-warning">Invalid hash format</strong>:<StatusBadge status="registered" />}
 
                 </div>
@@ -688,90 +696,24 @@ async function handleVerify(id) {
                   </span>
                 </div>
 
-                <div className="hash-box">
-                  <span>SHA-256</span>
-                  <code>
-                    {item.sha256_hash}
-                  </code>
+                <div className="screen12">
+                  <Verdict row={item}/>
+                  <div className="score12">Structural risk <b>{item.ai_details?.risk_level || "Unknown"}</b>
+                    {item.ai_details?.risk_score!=null&&<span>{item.ai_details.risk_score}/100</span>}
+                  </div>
                 </div>
-
-<div className="ai-box">
-  <Brain size={18} />
-
-  <div className="ai-content">
-    <span className="ai-label">
-      AI FORENSIC ANALYSIS
-    </span>
-
-    <strong className="ai-result">
-      {item.ai_result || "PENDING"}
-    </strong>
-
-    <div className="compact-forensic-summary">
-  <div className="forensic-metrics">
-
-    <div className="forensic-metric">
-      <span>RISK LEVEL</span>
-      <strong>
-        {item.ai_details?.risk_level || "Not available"}
-      </strong>
-    </div>
-
-    <div className="forensic-metric">
-      <span>RISK SCORE</span>
-      <strong>
-        {item.ai_details?.risk_score != null
-          ? `${item.ai_details.risk_score}/100`
-          : "Not available"}
-      </strong>
-    </div>
-
-    <div className="forensic-metric">
-      <span>DETECTED FILE TYPE</span>
-      <strong>
-        {item.ai_details?.forensic_analysis
-          ?.advanced_metadata?.detected_file_type
-          || "Not available"}
-      </strong>
-    </div>
-
-    <div className="forensic-metric">
-      <span>FILE TYPE CONSISTENCY</span>
-      <strong>
-        {item.ai_details?.forensic_analysis
-          ?.metadata_assessment?.file_type_consistency
-          || "Not inspected"}
-      </strong>
-    </div>
-
-  </div>
-
-  <button
-    type="button"
-    className="view-forensic-report-btn"
-    onClick={(event) => {
-      event.stopPropagation();
-      setSelected(item);
-    }}
-  >
-    View Full Forensic Report
-  </button>
-</div>
-
-  </div>
-</div>
-
-<button
-  className="outline-button full"
-  onClick={(event) => {
-    event.stopPropagation();
-    handleVerify(item.evidence_id);
-  }}
->
-  <ShieldCheck size={15} />
-  VERIFY INTEGRITY
-</button>
-
+                <details className="digest12" onClick={e=>e.stopPropagation()}>
+                  <summary>Hash and format</summary>
+                  <small>SHA-256</small><code>{item.sha256_hash||"Unavailable"}</code>
+                  <small>Detected type · {item.ai_details?.forensic_analysis?.advanced_metadata?.detected_file_type||"Unknown"}</small>
+                  <small>Consistency · {item.ai_details?.forensic_analysis?.metadata_assessment?.file_type_consistency||"Not inspected"}</small>
+                </details>
+                <div className="actions12">
+                  <button type="button" onClick={e=>{e.stopPropagation();setSelected(item)}}>Full report</button>
+                  <button type="button" onClick={e=>{e.stopPropagation();handleVerify(item.evidence_id)}}>
+                    <ShieldCheck size={16}/> Verify integrity
+                  </button>
+                </div>
               </div>
             ))}
 
@@ -1008,22 +950,23 @@ async function handleVerify(id) {
         </div>
 
         <div className="verification-modal-status">
-          <span>AI RESULT</span>
-          <strong>
-            {selected.ai_result || "PENDING"}
-          </strong>
+          <span>SCREENING FINDINGS</span>
+          <Verdict row={selected}/>
         </div>
 
-        {!invalid(selected)&&<Preview key={selected.evidence_id} id={selected.evidence_id}/> }
+        <Jump13 id={selected.evidence_id}/>
         <p role="note">Local replica · Historical receipts may belong to a previous chain.</p>
-        <AnalysisHistory readOnly={invalid(selected)} key={selected.evidence_id} item={selected}
+        <AnalysisHistory readOnly={invalid(selected)} key={JSON.stringify([selected.evidence_id,batchRevision])} item={selected}
+          renderPreview={latest=>!invalid(selected)&&<Preview key={selected.evidence_id} id={selected.evidence_id} latest={latest}/>}
           refresh={async () => {
             const { data } = await getEvidence();
             setEvidence(data);
             setSelected(old => old?.evidence_id === selected.evidence_id
               ? data.find(row => row.evidence_id === old.evidence_id) || null : old);
           }} />
-        <ForensicDetails evidence={selected} />
+        <Suspense fallback={<p role="status">Loading forensic report…</p>}>
+          <ForensicDetails evidence={selected} />
+        </Suspense>
 
         <div className="modal-actions">
 
@@ -1062,7 +1005,14 @@ async function handleVerify(id) {
    CUSTODY
    ========================================================= */
 
+function useRecord13(){
+ const location=useLocation();
+ const id=location.state?.record13;
+ return typeof id==="string"?id:"";
+}
 function CustodyPage() {
+  const record13=useRecord13();
+  const entry12=useRef(null);
 
   const { user } = useAuth();
 
@@ -1110,7 +1060,7 @@ function CustodyPage() {
     setPendingRequest(null);
     setRequestError("");
     setHistory(null);
-    setEvidenceId("");
+    setEvidenceId(record13);
     setAction("examined");
     setNotes("");
     setRecipient("");
@@ -1412,21 +1362,16 @@ function CustodyPage() {
           <div className="search-input">
             <Search size={16} />
 
-            <input
-              value={evidenceId}
-              disabled={submitting || !!pendingRequest || storageError}
-              onChange={(e) => {
-                setEvidenceId(e.target.value);
-                setHistory(null);
-              }}
-              placeholder="Enter evidence ID..."
-            />
+            <input ref={entry12} aria-label="Evidence ID" placeholder="Enter evidence ID"
+              value={evidenceId} disabled={loading || submitting || !!pendingRequest || storageError || !requestReady}
+              onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing)loadHistory()}}
+              onChange={e=>{const value=e.target.value;setEvidenceId(value);setHistory(null);}}/>
           </div>
 
           <button
             className="primary-button"
             onClick={loadHistory}
-            disabled={submitting || loading}
+            disabled={loading || submitting || !!pendingRequest || storageError || !requestReady || !evidenceId.trim()}
           >
             LOAD HISTORY
           </button>
@@ -1434,6 +1379,9 @@ function CustodyPage() {
         </div>
 
       </section>
+      {!history && !pendingRequest && <Picker12 action="load its custody history" disabled={loading || submitting || !!pendingRequest || storageError || !requestReady}
+        choose={value=>{setEvidenceId(value);setHistory(null);entry12.current?.focus();entry12.current?.scrollIntoView({block:"center"})}}/>}
+
 
       {requestError && (
         <section className="panel" role="alert">
@@ -1488,17 +1436,18 @@ function CustodyPage() {
                 description="No custody events have been recorded."
               />
             ) : (
-              <div className="timeline">
+              <div className="timeline timeline13">
+                <p>{history.custody_history.length} recorded events · Displayed in returned order</p>
 
                 {history.custody_history.map(
-                  event => (
+                  (event,index) => (
                     <div
                       className="timeline-item"
                       key={event.custody_id}
                     >
 
                       <div className="timeline-node">
-                        <Clock3 size={14} />
+                        {index+1}
                       </div>
 
                       <div className="timeline-content">
@@ -1659,7 +1608,8 @@ function CustodyPage() {
    ========================================================= */
 
 function VerificationPage() {
-  const [id, setId] = useState("");
+  const entry12=useRef(null);
+  const [id, setId] = useState(useRecord13());
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -1691,29 +1641,8 @@ function VerificationPage() {
       <PageHeader
         eyebrow="ForensiChain"
         title="Blockchain Verification"
-        description="Cryptographically verify evidence against its immutable blockchain record."
+        description="Compare the current file hash with its blockchain registration."
       />
-
-      <section className="verification-hero">
-
-        <div className="verification-icon">
-          <ShieldCheck size={42} />
-        </div>
-
-        <div>
-          <span>INTEGRITY ENGINE</span>
-          <h2>
-            Evidence Verification
-          </h2>
-
-          <p>
-            Compare the current evidence
-            file hash with the blockchain
-            registration.
-          </p>
-        </div>
-
-      </section>
 
       <section className="panel">
 
@@ -1727,19 +1656,16 @@ function VerificationPage() {
           <div className="search-input">
             <Search size={16} />
 
-            <input
-              value={id}
-              onChange={(e) =>
-                setId(e.target.value)
-              }
-              placeholder="Evidence ID"
-            />
+            <input ref={entry12} aria-label="Evidence ID" placeholder="Enter evidence ID"
+              value={id} disabled={loading}
+              onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing)verify()}}
+              onChange={e=>{const value=e.target.value;setId(value);setResult(null);}}/>
           </div>
 
           <button
             className="primary-button"
             onClick={verify}
-            disabled={loading}
+            disabled={loading || !id.trim()}
           >
             {loading
               ? "VERIFYING..."
@@ -1749,6 +1675,9 @@ function VerificationPage() {
         </div>
 
       </section>
+      {!result && <Picker12 action="verify the file" disabled={loading}
+        choose={value=>{setId(value);setResult(null);entry12.current?.focus();entry12.current?.scrollIntoView({block:"center"})}}/>}
+
 
       {result && (
         <section
@@ -1793,7 +1722,7 @@ function VerificationPage() {
             icon={Database}
           />
 
-          <div className="hash-comparison">
+          <Checks13 result={result}/><div className="hash-comparison">
 
             <HashRow
               label="DATABASE / REGISTERED HASH"
@@ -1819,7 +1748,8 @@ function VerificationPage() {
    ========================================================= */
 
 function ReportsPage() {
-  const [id, setId] = useState("");
+  const entry12=useRef(null);
+  const [id, setId] = useState(useRecord13());
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -1834,7 +1764,11 @@ function ReportsPage() {
           id.trim()
         );
 
-      setReport(response.data);
+      const record=response.data;
+      if(record?.evidence?.evidence_id!==id.trim())throw Error();
+      const history=await api.get("/evidence/"+encodeURIComponent(id.trim())+"/analyses")
+        .then(r=>Array.isArray(r.data)?r.data:null).catch(()=>null);
+      setReport({...record,history13:history,generated13:new Date().toISOString()});
     } catch (err) {
       alert(
         err.response?.data?.error ||
@@ -1851,7 +1785,7 @@ function ReportsPage() {
       <PageHeader
         eyebrow="ForensiChain"
         title="Investigation Reports"
-        description="Unified evidence, AI, blockchain, custody and audit analysis."
+        description="Generate a report with screening findings, custody history and blockchain records."
       />
 
       <section className="panel">
@@ -1866,19 +1800,16 @@ function ReportsPage() {
           <div className="search-input">
             <Search size={16} />
 
-            <input
-              value={id}
-              onChange={(e) =>
-                setId(e.target.value)
-              }
-              placeholder="Evidence ID"
-            />
+            <input ref={entry12} aria-label="Evidence ID" placeholder="Enter evidence ID"
+              value={id} disabled={loading}
+              onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing)generateReport()}}
+              onChange={e=>{const value=e.target.value;setId(value);setReport(null);}}/>
           </div>
 
           <button
             className="primary-button"
             onClick={generateReport}
-            disabled={loading}
+            disabled={loading || !id.trim()}
           >
             {loading
               ? "GENERATING..."
@@ -1888,15 +1819,32 @@ function ReportsPage() {
         </div>
 
       </section>
+      {!report && <Picker12 action="generate the report" disabled={loading}
+        choose={value=>{setId(value);setReport(null);entry12.current?.focus();entry12.current?.scrollIntoView({block:"center"})}}/>}
+
 
       {report && (
-        <ReportView report={report} />
+        <article className="print13">
+          <header><div><strong>ForensiChain · Investigation report</strong><p>Local replica · Verify original receipts separately.</p></div>
+          <button className="ghost-button" onClick={()=>window.print()}>Print / Save PDF</button></header>
+          <ReportView report={report} />
+        </article>
       )}
 
     </PageShell>
   );
 }
 
+function Saved13({row,hash}){
+ const match=/^[a-f0-9]{64}$/i.test(hash||"")&&String(row.analyzed_sha256).toLowerCase()===hash.toLowerCase();
+ const result=screening(row);
+ return <>
+ <p>Analysis #{row.analysis_id} · Engine {row.engine_version||"Legacy"} · {row.recorded_at||row.legacy_time||"Time unavailable"}</p>
+ <strong>{match?"Saved analysis hash matches registration":!row.analyzed_sha256?"No saved hash · historical result only":"Hash conflict or invalid registration · review required"}</strong>
+ <p>Structural score {row.score??"Unavailable"} · {row.expert_rules?.coverage_status||"Coverage unavailable"}</p>
+ <ul>{result.items.map((x,i)=><li key={i}>{x.label}</li>)}</ul>
+ </>;
+}
 function ReportView({ report }) {
   const integrity =
     report.integrity || {};
@@ -2029,35 +1977,13 @@ function ReportView({ report }) {
       <section className="panel">
 
         <PanelHeader
-          title="AI / FORENSIC INTELLIGENCE"
-          icon={Brain}
-        />
-
-        <div className="ai-report">
-
-          <div className="ai-report-icon">
-            <Brain size={26} />
-          </div>
-
-          <div>
-            <strong>
-              AI ANALYSIS LAYER
-            </strong>
-
-            <p>
-              AI analysis is integrated into
-              the evidence intelligence pipeline.
-              Results and confidence can be
-              associated with registered evidence.
-            </p>
-          </div>
-
-          <div className="ai-state">
-            RULE-BASED
-          </div>
-
+          title="LATEST SAVED SCREENING" icon={Brain}/>
+        <div style={{padding:18}}>
+          <small>Report assembled {report.generated13}</small>
+          {!report.history13?<p>Screening history unavailable.</p>:!report.history13.length?<p>No saved screening.</p>:
+            <Saved13 row={report.history13[0]} hash={report.evidence?.sha256_hash}/>}
+          <p>Rule-based checks cannot establish authenticity or prove AI generation. Structural scores describe file checks only.</p>
         </div>
-
       </section>
 
       <section className="panel">
@@ -2174,7 +2100,7 @@ function UsersPage() {
       <EmployeeRegistry />
       {creating && <UserForm reload={loadUsers} />}
 
-      <div className="stats-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
+      <div className="stats-grid" data-team="true">
         <StatCard icon={Activity} label="FORENSIC ANALYSTS"
           value={users.filter(u => u.role === "forensic_analyst").length} />
         <StatCard icon={UsersRound} label="LEGAL STAFF"
@@ -2225,6 +2151,7 @@ function UsersPage() {
    ========================================================= */
 
 function AssignmentsPage() {
+  const [caseQuery,findCase]=useState("");
   const [cases, setCases] = useState([]);
   const [users, setUsers] = useState([]);
 
@@ -2241,10 +2168,14 @@ function AssignmentsPage() {
     <PageHeader eyebrow="ADMINISTRATION" title="Case access" description="Grant or remove access for individual case members."/>
     <section className="panel rc-members">
       {error&&<p role="alert">{error}</p>}
-      <label>Case
+      <label>Find a case
+        <input className="caseQuery12" type="search" value={caseQuery} placeholder="Search case number or title"
+          onChange={e=>{findCase(e.target.value);setCaseId("")}}/>
+      </label>
+      <label>Case · {caseChoices(cases,caseQuery).length} available
         <select aria-label="Choose case" value={caseId} onChange={e=>setCaseId(e.target.value)}>
           <option value="">Select a case</option>
-          {cases.map(c=><option key={c.case_id} value={c.case_id}>{c.case_number} · {c.title}</option>)}
+          {caseChoices(cases,caseQuery).map(c=><option key={c.case_id} value={c.case_id}>{c.case_number} · {c.title}</option>)}
         </select>
       </label>
       {caseId&&<Membership key={caseId} caseId={caseId} users={users}/>}

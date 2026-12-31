@@ -1,0 +1,55 @@
+.fc12 .dist13,.fc12 .print13>header{background:var(--paper12);border:1px solid var(--br12);padding:18px;border-radius:14px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:space-between}
+.fc12 .dist13>div:first-child{flex:1 1 200px}
+.fc12 .dist13 h2{font-size:17px;margin:0 0 5px}
+.fc12 .dist13 small{color:var(--secondary12);line-height:1.5}
+.bands13,.checks13{flex:3 1 560px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.fc12 .bands13 a,.fc12 .checks13>div{display:grid;gap:8px;background:var(--in12);color:var(--fg12);border-radius:9px;text-decoration:none;padding:12px;font-size:13px;border:1px solid var(--br12)}
+.bands13 strong{font-size:21px}
+.bands13 i{display:block;border-radius:4px;height:5px;background:var(--br12)}
+.bands13 i i{background:#4bcbae}
+.bands13 a:nth-child(2) i i{background:#88baf6}
+.bands13 a:nth-child(3) i i{background:#b7a2fe}
+.bands13 a:last-child i i{background:#f3ae60}
+.fc12 .bands13 a:hover,.fc12 .jump13 a:hover{border-color:var(--accent12);background:var(--hover12)}
+.fc12 .evidence-card[data-alert13=review]{border-top:3px solid #efb76a}
+.fc12 .evidence-card[data-alert13=invalid]{border-top:3px solid #ed7882}
+.fc12 .evidence-card{min-width:0;overflow-wrap:anywhere;padding:14px}
+.fc12 .r5table{max-width:100%;overflow:auto}
+.fc12 .r5table th{white-space:nowrap}
+.fc12 .r5table td{vertical-align:middle}
+.fc12 .r5table tbody tr:hover{background:var(--hover12)}
+.fc12 .jump13{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.fc12 .jump13 a{padding:9px 14px;border-radius:8px;color:var(--accent12);background:var(--in12);border:1px solid var(--br12);text-transform:capitalize;text-decoration:none}
+.seek13{background:#0a1724;border:1px solid #345362;border-radius:10px;color:#eaf6ff;padding:15px;margin-block:12px}
+.seek13 p{color:#c1d3e0;font-size:13px}
+.seek13 button{margin:3px}
+.seek13 button[aria-pressed=true]{outline:2px solid #f7bc69}
+.seek13 button:disabled{opacity:.55}
+.axis13{height:6px;background:#324959;position:relative;margin:18px 4px}
+.axis13 i{position:absolute;top:-4px;height:14px;width:3px;background:#ffbe67}
+.fc12 .checks13{grid-template-columns:1fr 1fr;margin:14px}
+.fc12 .checks13 strong[data-ok=true]{color:var(--accent12)}
+.fc12 .timeline13 .timeline-node{font-size:13px;font-weight:700;background:var(--tint12);color:var(--accent12);border:1px solid var(--accent12);display:grid;place-items:center}
+.fc12 .timeline13 .timeline-content{border-left:3px solid var(--accent12);padding:16px;overflow-wrap:anywhere}
+.fc12 .audit13{padding:6px 12px;border-left:3px solid #dbab69;margin:14px 0}
+.fc12 .audit13[data-local=true]{border-color:#50d4ba}
+.fc12 .print13{display:grid;gap:15px;overflow-wrap:anywhere}
+.fc12 .print13>*{min-width:0}
+.fc12 .print13 header p{font-size:13px;margin:6px 0 0}
+.fc12 :is(.cases-toolbar,.search-row) input::placeholder{opacity:1;color:var(--secondary12)}
+@media(max-width:800px){
+ .fc12 .bands13{grid-template-columns:1fr 1fr}
+ .fc12 .checks13,.fc12 .report-grid,.fc12 .evidence-grid,.fc12 .work-split{grid-template-columns:minmax(0,1fr)}
+ .fc12 .page-content,.fc12 .content-page,.fc12 .panel{min-width:0;max-width:100%}
+ .fc12 .r8counts{grid-template-columns:1fr}
+ .fc12 .timeline13 .timeline-head{flex-wrap:wrap}
+ .fc12 .actions12{flex-wrap:wrap}
+}
+@media print{
+ @page{margin:16mm}
+ body:has(.print13) :is(.sidebar,.topbar,button,.content-page>*:not(.print13)){display:none!important}
+ body:has(.print13),body:has(.print13) :is(#root,.app-shell,.main-area,.page-content,.content-page,.print13,.report-grid){display:block!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important;background:white!important}
+ .print13,.print13 *{color:#142435!important;background:white!important;box-shadow:none!important;text-shadow:none!important;overflow-wrap:anywhere!important;white-space:normal!important;border-color:#bcc7d0!important}
+ .print13 :is(header,section,.panel,.report-banner){margin-bottom:10pt;break-inside:avoid}
+ .print13 h2,.print13 h3{break-after:avoid}
+}

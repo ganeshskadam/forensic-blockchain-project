@@ -23,6 +23,7 @@ import {
 } from "../api/evidence";
 
 export default function MasterAudit() {
+  const [view12,setView12]=useState("summary");
   const [auditTrail, setAuditTrail] = useState([]);
   const [loading, setLoading] = useState(true);
   const [category,choose]=useState(""),[page,jump]=useState(1),[failed,fail]=useState(false);
@@ -222,7 +223,12 @@ async function generateAuditReport() {
 
       </div>
 
-      <ReviewSummary/>
+      <div className="switch12" role="group" aria-label="Audit view">
+        <button aria-pressed={view12==="summary"} onClick={()=>setView12("summary")}>Audit & recovery</button>
+        <button aria-pressed={view12==="activity"} onClick={()=>setView12("activity")}>Security activity{!loading&&!failed?" · "+auditTrail.length:""}</button>
+      </div>
+      <div hidden={view12!=="summary"}><ReviewSummary/></div>
+      <div hidden={view12!=="activity"}>
       <div className="master-audit-stats">
 
         <div className="audit-stat-card">
@@ -444,6 +450,7 @@ className={`audit-table-row ${
         )}
 
       </section>
+</div>
 {selectedAudit && (
   <div
     className="audit-detail-overlay"

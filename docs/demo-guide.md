@@ -1,3 +1,61 @@
+# ForensiChain demonstration guide
+
+## RC13 installer update
+
+The updated installer requires a clean Git checkout
+and creates an independent Python environment.
+
+Tested development versions:
+
+- Python 3.13.14
+- Node.js 24.18.0
+- npm 11.16.0
+
+FFmpeg, FFprobe, Poppler, Git and standard Linux tools
+are required. PostgreSQL tools are additionally
+required for demonstration database cloning.
+
+### Source-only verification
+
+From a clean, committed RC13 checkout:
+
+    bash install-demo.sh --verify-only "$HOME/forensic-rc13-verification"
+
+This mode installs dependencies and runs synthetic
+verification without copying evidence, cloning the
+source database or launching application services.
+
+### Authorized local demonstration
+
+Stop source application writes before cloning.
+Maintain a verified private backup.
+
+    bash install-demo.sh --no-start "$HOME/forensic-blockchain-project" "$HOME/forensic-demo-rc13"
+
+After reviewing the installation results:
+
+    bash "$HOME/forensic-demo-rc13/run-demo.sh"
+
+The destination must not already exist.
+
+Demonstration installation requires a compatible
+existing forensic database. This is not a standalone
+empty-database bootstrap installer.
+
+Source-only installer acceptance remains pending.
+Known dependency security findings remain unresolved.
+
+See [known limitations](known-limitations.md) and
+[security policy](../SECURITY.md).
+
+---
+
+## Historical demonstration guide
+
+The following instructions describe the earlier
+installer and are retained for historical reference.
+Use the RC13 instructions above for the new candidate.
+
 # Forensic demo v2
 
 This is a local academic demonstration for the Kali laptop with commit ec9064ff6d4f0f18bc57eb2a9c125f803dd62150 available locally, migration 022 installed and working backend and frontend dependencies. It uses the original Python environment. It does not change the Git checkout. Local changes after that commit are excluded. Use only authorized demo data.

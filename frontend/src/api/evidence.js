@@ -7,7 +7,7 @@ export const getEvidenceById = (evidenceId) =>
   api.get(`/evidence/${evidenceId}`);
 
 export const verifyEvidence = (evidenceId) =>
-  api.post(`/evidence/${evidenceId}/verify`);
+  api.post(`/evidence/${encodeURIComponent(evidenceId)}/verify`);
 
 export const uploadEvidence = (formData) =>
   api.post('/evidence/upload', formData, {

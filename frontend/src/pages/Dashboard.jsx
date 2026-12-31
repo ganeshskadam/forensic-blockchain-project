@@ -1,3 +1,5 @@
+import {Distribution} from "../components/Inspect13";
+import {reviewState,queueCounts} from "../components/workspace12.mjs";
 import {useEffect,useState,useRef} from 'react';
 import {Link} from 'react-router-dom';
 import {FolderOpen,Files,Clock,ShieldAlert,RefreshCw,ArrowUpRight,ChevronRight,FileSearch,ChartNoAxesColumn} from 'lucide-react';
@@ -39,16 +41,22 @@ export default function Dashboard(){
   for(const e of rows) count.set(e.case_id,(count.get(e.case_id)||0)+1);
   const pct=rows.length?Math.round(100*(rows.length-waiting)/rows.length):0;
   return <div className="work-home">
-    <div className="work-head"><div><small>Workspace overview</small><h1>Investigation dashboard</h1>
+    <div className="work-head"><div><small>Dashboard</small><h1>Investigation overview</h1>
       <p>{busy?"Refreshing records…":time?"Updated "+time+" · Refreshes every minute":"Refresh to try again"}</p></div>
       <button className="ghost-button" disabled={busy} onClick={load}><RefreshCw size={16}/> Refresh</button></div>
     {error&&<p role="alert">Could not load records. Check your connection or sign in again.</p>}
     {data&&<>
       <div className="work-metrics">
         {[[FolderOpen,"Open cases",open,"/cases?status=open"],[Files,"Evidence",rows.length,"/evidence"],
-          [Clock,"Awaiting screening",waiting,"/evidence?mode=pending"],[ShieldAlert,"Invalid hash format",rows.filter(invalid).length,"/evidence?mode=invalid"]]
+          [Clock,"No saved result",waiting,"/evidence?mode=pending"],[ShieldAlert,"Invalid hash format",rows.filter(invalid).length,"/evidence?mode=invalid"]]
           .map(([Icon,label,n,to])=><Link key={label} to={to}><Icon size={21}/><ArrowUpRight size={16}/><span>{label}</span><strong>{n}</strong></Link>)}
       </div>
+      <Distribution rows={rows}/>
+      <section className="review12">
+        <div><h2>Review queue</h2><small>Filters can overlap</small></div>
+        {queueCounts(rows).map(({label,mode,count})=><Link key={mode} to={"/evidence?mode="+mode}>
+          <strong>{count}</strong><span>{label}</span><ArrowUpRight size={14}/></Link>)}
+      </section>
       <div className="rc-insights">
         <section>
           <h2><span><ChartNoAxesColumn size={19}/>Evidence by format</span>
@@ -60,17 +68,17 @@ export default function Dashboard(){
           {!groups.length&&<p>No files in your workspace.</p>}
         </section>
         <section aria-label="Review notifications">
-          <h2><span><FileSearch size={19}/>Screening coverage</span><Link to="/evidence?mode=attention">Review queue ({alerts}) ↗</Link></h2>
+          <h2><span><FileSearch size={19}/>Saved screening coverage</span><Link to="/evidence?mode=screened">View screened ↗</Link></h2>
           <div className="summary10">
             <Link className="ring10" to="/evidence?mode=screened" style={{"--arc":pct+"%"}} aria-label={(rows.length-waiting)+" screened of "+rows.length}>
               <div><b>{rows.length?pct+"%":"—"}</b><small>Screened</small></div>
             </Link>
             <div>
-              {[[rows.length-waiting,"Screened","screened"],[waiting,"Awaiting screening","pending"],[rows.filter(invalid).length,"Invalid hash format","invalid"]].map(([n,label,mode])=>
+              {[[rows.length-waiting,"Screened","screened"],[waiting,"No saved result","pending"],[rows.filter(invalid).length,"Invalid hash format","invalid"]].map(([n,label,mode])=>
                 <Link key={mode} className="queue10" to={"/evidence?mode="+mode}>{label}<b>{n}</b><ChevronRight size={14}/></Link>)}
             </div>
           </div>
-          <p>{both>0?both+" in both review groups. ":""}Screening alone cannot verify authenticity.</p>
+          <p>{both>0?both+" with both missing screening and invalid hash format. ":""}The review queue contains {alerts} distinct records.</p>
         </section>
       </div>
       <div className="work-split">
@@ -85,7 +93,7 @@ export default function Dashboard(){
           <progress value={rows.length-waiting} max={rows.length||1} aria-label="Screened evidence"/>
           {rows.slice(0,6).map(e=><Link className="work-row" key={e.evidence_id} to={"/evidence?id="+encodeURIComponent(e.evidence_id)}>
             <div><small>Case {e.case_id} / {e.evidence_id}</small><strong><EvidenceName name={e.file_name}/></strong></div>
-            <span>{invalid(e)?"Invalid hash":pending(e)?"Pending":"Screened"}</span></Link>)}
+            <span className="state12" data-state={reviewState(e)}>{reviewState(e)}</span></Link>)}
           {!rows.length&&<p>No evidence available to you.</p>}
         </section>
       </div>

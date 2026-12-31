@@ -6,8 +6,11 @@ const args = req => [req.params.id, req.user.role, req.user.user_id];
 exports.list = async (req,res) => {
   try {
     const { rows } = await pool.query(`SELECT a.analysis_id,a.ai_result,a.engine_version,
+      a.analysis_details->>'screening_mode' AS screening_mode,
       a.analysis_schema_version,a.analysis_trigger,a.analyzed_sha256,a.requested_by,
       a.recorded_at,a.analyzed_at::text AS legacy_time,
+      a.analysis_details->'forensic_analysis'->'expert_rules' AS expert_rules,
+      a.analysis_details->'forensic_analysis'->'metadata_assessment'->>'file_type_consistency' AS consistency,
       a.analysis_details->>'risk_level' AS risk,
       a.analysis_details->>'risk_score' AS score,
       a.analysis_details->'reasons' AS reasons

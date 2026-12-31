@@ -11,3 +11,12 @@
 .fcLab .fcSwatch{display:inline-block;width:15px;height:15px;vertical-align:middle;border:1px solid white}
 .fcLab .fcBins{flex:1 1 260px;min-width:0;font-size:12px}
 .fcLab .fcBins svg{display:block;width:100%;height:100px;margin:6px 0;background:repeating-linear-gradient(0deg,#203048 0 1px,transparent 1px 25px)}
+
+.fcMapKey{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px;margin:12px 0;font-size:13px}
+.fcMapKey i{height:9px;border-radius:6px;background:linear-gradient(90deg,#091227,#1b4c80,#16c0ae,#ffd357,#fff9e7)}
+.fcMapKey small{grid-column:1/-1}
+.fcSpectrumPanel{display:grid;gap:12px;padding:14px;border:1px solid #304259;border-radius:12px}
+.fcSpectrumPanel img{display:block;width:min(100%,640px);margin:auto;user-select:none}
+.fcRegionTools{border:1px solid #355569;border-radius:12px;padding:12px;background:#0d2030;color:#e5f1fa;overflow-wrap:anywhere}
+.fcRegionTools small{display:block;color:#bbd2e3;margin-top:6px;line-height:1.5}
+.fcRegionTools button[aria-pressed=true]{border-color:#ffc34a;color:#ffda8a;background:#33291b}

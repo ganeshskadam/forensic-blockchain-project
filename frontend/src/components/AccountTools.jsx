@@ -1,3 +1,4 @@
+import {Seek13} from "./Inspect13";
 import DocumentLab from "./DocumentLab";
 import VideoLab from "./VideoLab";
 import ImageLab from "./ImageLab";
@@ -39,7 +40,7 @@ export function PasswordButton(){
     </dialog></>;
 }
 
-function Clip({file}){
+function Clip({file,latest}){
   const player=useRef(null);
   const [magnification,magnify]=useState(1);
   useEffect(()=>{
@@ -59,13 +60,14 @@ function Clip({file}){
     <div style={Tag==="video"?{overflow:"auto",maxHeight:"60vh"}:undefined}><Tag ref={player} controls playsInline controlsList="nodownload noremoteplayback"
     disablePictureInPicture draggable={false} onContextMenu={e=>e.preventDefault()}
     style={{display:"block",width:magnification*100+"%",maxWidth:"none",maxHeight:magnification===1?"60vh":"none"}}/></div>
+    <Seek13 latest={latest} player={player} file={file}/>
     {Tag==="video"&&<VideoLab player={player} index={file.videoIndex} zoom={magnification} magnify={magnify}/>}
     <label>Playback speed <select defaultValue="1" onChange={e=>player.current.playbackRate=Number(e.target.value)}>
       {[0.5,1,1.5,2].map(rate=><option key={rate} value={rate}>{rate}×</option>)}
     </select></label></>;
 }
 
-export function Preview({id}){
+export function Preview({id,latest}){
   const [data,setData]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const {user}=useAuth();
   const canvas=useRef(null),request=useRef(null),panel=useRef(null),source=useRef(null);
@@ -188,9 +190,9 @@ export function Preview({id}){
         <button onClick={()=>rotate((angle+90)%360)}>Rotate 90°</button>
         <button onClick={reset}>Reset</button>
       </div>}
-      {data.clip?<Clip file={data}/>:!data.image&&<DocumentLab file={data}/>}
+      {data.clip?<Clip file={data} latest={latest}/>:!data.image&&<DocumentLab file={data}/>}
     </>}
-    {data?.image&&!data.pages&&<ImageLab source={source.current} info={data.info} ela={data.ela} zoom={zoom} angle={angle}/>}
+    {data?.image&&!data.pages&&<ImageLab latest={latest} source={source.current} info={data.info} ela={data.ela} zoom={zoom} angle={angle}/>}
     <div className="v4frame" hidden={!data?.pages}>
       <canvas ref={canvas} aria-label="Evidence preview" role="img" draggable={false}
         onContextMenu={e=>e.preventDefault()}
