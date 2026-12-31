@@ -73,8 +73,9 @@ installation without automatic startup.
 Independent Python installation and regression passed
 on the development machine.
 
-Source-only installer acceptance, clean-machine
-verification and full backup restoration remain pending.
+Source-only installer acceptance passed on the development
+machine. Separate clean-machine verification, actual database
+cloning and full backup restoration remain pending.
 
 ## Operational restrictions
 

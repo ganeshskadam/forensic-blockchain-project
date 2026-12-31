@@ -86,4 +86,4 @@ of unavailable original historical receipts.
 
 Known security and historical provenance findings remain
 open. Independent Python installation and regression passed.
-Source-only installer acceptance remains pending.
+Source-only installer acceptance passed on December 31, 2026.

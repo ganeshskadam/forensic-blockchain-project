@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.1.0-rc.13 — Unreleased
+## v1.1.0-rc.13 — 2026-12-31
 
 Restricted academic demonstration candidate.
 
@@ -37,7 +37,7 @@ Restricted academic demonstration candidate.
 - One Pillow advisory remains without an available fix.
 - Five historical audit modules require review.
 - Independent Python installation passed.
-- Source-only installer acceptance remains pending.
+- Source-only installer acceptance passed on December 31, 2026.
 
 ## v1.1.0-rc.10
 

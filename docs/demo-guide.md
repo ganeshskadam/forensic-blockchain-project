@@ -42,7 +42,7 @@ Demonstration installation requires a compatible
 existing forensic database. This is not a standalone
 empty-database bootstrap installer.
 
-Source-only installer acceptance remains pending.
+Source-only installer acceptance passed on December 31, 2026.
 Known dependency security findings remain unresolved.
 
 See [known limitations](known-limitations.md) and

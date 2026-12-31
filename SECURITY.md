@@ -63,3 +63,16 @@ and safe reproduction information using synthetic data.
 - Update blockchain development tooling.
 - Monitor unresolved Python and backend advisories.
 - Verify a clean, reproducible installation.
+
+
+## RC13 restricted-use risk acceptance
+
+On December 31, 2026, the maintainer accepted the
+documented residual risks for restricted local academic
+demonstrations only.
+
+This decision does not waive remediation requirements
+or authorize production deployment, public service
+exposure or processing of untrusted sensitive evidence.
+
+The six critical Ganache dependency findings remain open.
